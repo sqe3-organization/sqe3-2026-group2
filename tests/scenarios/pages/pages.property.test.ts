@@ -37,7 +37,7 @@ describe(
     });
 
     it(
-      'TC_PAGES_PROP_001 - [Happy Path] Verify that simple property types can be retrieved as property_item',
+      'TC_PAGES_PROP_001 - [Happy Path] @smoke @P1 Verify that simple property types can be retrieved as property_item',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_PROP_001', (req) =>

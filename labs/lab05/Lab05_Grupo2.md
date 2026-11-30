@@ -308,23 +308,23 @@ flowchart LR
 
 For **Databases & Search**, execution suites are selected in Vitest via `--no-file-parallelism` (to respect Notion's ~3 req/s rate limit) combined with `--testNamePattern` (`-t`) matching the bracket tags (`[Smoke]`, `[E2E]`), while the full regression suite runs all scenario files under `tests/scenarios/databases` and `tests/scenarios/search`:
 
-Suites are selected with Vitest's `--testNamePattern` over the title tags (see 1.1.3); no test code is duplicated or moved. `vitest.config.ts` runs files sequentially (`fileParallelism: false`) with 30 s test / 60 s hook timeouts.
+Suites are selected with Vitest's `--testNamePattern` over the title tags (see 1.1.3); no test code is duplicated or moved. The `scenarios` project of `vitest.config.mts` runs files sequentially (`fileParallelism: false`) with 30 s test / 60 s hook timeouts. `test:smoke` matches both title conventions of the team, `@smoke` (Blocks and Pages) and `[Smoke]` (Databases and Users), so one command runs the smoke cases of every module.
 
 ```json
 {
   "scripts": {
-    "test:databases": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism",
-    "test:databases:smoke": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism -t \"\\[Smoke\\]\"",
-    "test:databases:regression": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism",
-    "test:databases:e2e": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism -t \"\\[E2E\\]\"",
-    "test:search": "vitest run tests/scenarios/search/search.test.ts",
-    "test:smoke": "vitest run --testNamePattern=@smoke",
-    "test:regression": "vitest run",
-    "test:p1": "vitest run --testNamePattern=@P1",
-    "test:e2e": "vitest run --testNamePattern=\"\\[E2E\\]\"",
+    "test:unit": "vitest run --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
+    "test:smoke": "vitest run --project scenarios -t \"@smoke|\\[Smoke\\]\"",
+    "test:p1": "vitest run --project scenarios -t \"@P1|\\[P1\\]\"",
+    "test:e2e": "vitest run --project scenarios -t \"\\[E2E\\]\"",
+    "test:regression": "vitest run --project scenarios",
     "test:blocks": "vitest run tests/scenarios/blocks",
-    "test:unit": "vitest run --config vitest.unit.config.ts",
-    "test:coverage": "vitest run --config vitest.unit.config.ts --coverage"
+    "test:databases": "vitest run tests/scenarios/databases tests/scenarios/search",
+    "test:databases:smoke": "vitest run tests/scenarios/databases tests/scenarios/search -t \"\\[Smoke\\]\"",
+    "test:databases:regression": "vitest run tests/scenarios/databases tests/scenarios/search",
+    "test:databases:e2e": "vitest run tests/scenarios/databases tests/scenarios/search -t \"\\[E2E\\]\"",
+    "test:search": "vitest run tests/scenarios/search/search.test.ts"
   }
 }
 ```
@@ -385,10 +385,10 @@ The suite is chosen with the `--tags-filter` option, so the same files serve eve
 ```json
 {
   "scripts": {
-    "test:pages": "vitest run tests/scenarios/pages --no-file-parallelism",
-    "test:pages:smoke": "vitest run tests/scenarios/pages --no-file-parallelism --tags-filter=p1",
-    "test:pages:p1p2": "vitest run tests/scenarios/pages --no-file-parallelism --tags-filter=\"p1 || p2\"",
-    "test:pages:regression": "vitest run tests/scenarios/pages --no-file-parallelism"
+    "test:pages": "vitest run tests/scenarios/pages",
+    "test:pages:smoke": "vitest run tests/scenarios/pages --tags-filter=p1",
+    "test:pages:p1p2": "vitest run tests/scenarios/pages --tags-filter=\"p1 || p2\"",
+    "test:pages:regression": "vitest run tests/scenarios/pages"
   }
 }
 ```
@@ -400,13 +400,15 @@ npm run test:pages:regression                              # p1 + p2 + p3, about
 npm run test:pages -- --tags-filter="p1 && negative"       # any custom combination
 ```
 
-The tests run with `--no-file-parallelism` because the Notion API allows about three requests per second per integration. Running the files in parallel produces `429 rate_limited` responses that slow down the run.
+The `scenarios` project of `vitest.config.mts` runs the files one after another (`fileParallelism: false`) because the Notion API allows about three requests per second per integration. Running the files in parallel produces `429 rate_limited` responses that slow down the run.
 
 | Suite | Command | When It Runs | Tests | Duration (run of 2026-11-29) |
 |---|---|---|---:|---|
 | Smoke | `npm run test:pages:smoke` | Every push and pull request to `week_N` | 10 | ~1 min |
 | Regression (high) | `npm run test:pages:p1p2` | Pull request to `main` | 73 | ~8 min |
 | Full regression | `npm run test:pages:regression` | Before merging to `main` and on a nightly schedule | 95 | ~9.5 min |
+
+The 10 `p1` tests also carry `@smoke @P1` in their title, and the 20 E2E steps carry `[E2E]`, following the title convention used by Blocks and Databases. The native tags are what `npm run test:pages:smoke` uses, while the title markers let the team-wide `npm run test:smoke`, `test:p1` and `test:e2e` of the pipeline include Pages in the same run as the other modules.
 
 **Execution evidence (Pages)**
 
@@ -451,7 +453,7 @@ Lab 04 produced a **log report** (`LogReporter`: severity counts and HTTP latenc
 
 ```typescript
 // CLI / Vitest reporter options configured for Databases & Search in package.json
-// (or reusable in vitest.config.ts if shared across the team):
+// (the shared reporters live in vitest.config.mts):
 // reporters: ['verbose', 'junit', 'json']
 // outputFile: { junit: 'reports/databases-junit.xml', json: 'reports/databases-report.json' }
 ```
@@ -462,22 +464,30 @@ npm run test:databases:report
 ```
 
 ```typescript
-// vitest.config.ts
-import { defineConfig } from 'vitest/config';
-
+// vitest.config.mts (extract). Single config of the team with two projects
 export default defineConfig({
   test: {
-    include: ['tests/scenarios/**/*.test.ts'],
-    environment: 'node',
-    fileParallelism: false, // Notion allows ~3 req/s
-    testTimeout: 30_000,
-    hookTimeout: 60_000,
-    reporters: ['default', 'junit', 'json', 'html'],
-    outputFile: {
-      junit: 'reports/junit.xml',
-      json: 'reports/test-results.json',
-      html: 'reports/html/index.html',
-    },
+    projects: [
+      { extends: true, test: { name: 'unit', include: ['core/**/__tests__/**/*.test.ts'], environment: 'node' } },
+      {
+        extends: true,
+        test: {
+          name: 'scenarios',
+          include: ['tests/scenarios/**/*.test.ts'],
+          environment: 'node',
+          fileParallelism: false, // Notion allows ~3 req/s
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+    ],
+    reporters: [
+      'default',
+      ['html', { outputDir: './reports/html', singleFile: true }],
+      ['junit', { outputFile: './reports/junit.xml' }],
+      ['json', { outputFile: './reports/test-results.json' }],
+    ],
+    // coverage and tags: see sections 1.1.3 and 4.1
   },
 });
 ```
@@ -511,8 +521,9 @@ The console output of Vitest is useful while writing a test, but it disappears w
 | Reporter | Output | Purpose |
 |---|---|---|
 | `default` | Console | Quick feedback while developing |
-| `html` (`@vitest/ui`) | `reports/vitest-html/index.html` | Visual report with every file, suite and test, its status, duration, tags, the failed checks and the stack trace. It is a single self-contained file, so it opens with a double click or can be downloaded from the pipeline |
-| `junit` | `reports/junit/junit.xml` | Standard XML that GitHub Actions and GitLab read to show the test summary of a pipeline (Activity 5) |
+| `html` (`@vitest/ui`) | `reports/html/index.html` | Visual report with every file, suite and test, its status, duration, tags, the failed checks and the stack trace. It is a single self-contained file, so it opens with a double click or can be downloaded from the pipeline |
+| `junit` | `reports/junit.xml` | Standard XML that GitHub Actions and GitLab read to show the test summary of a pipeline (Activity 5) |
+| `json` | `reports/test-results.json` | Input of `scripts/summarizeResults.ts`, which writes the status by module and owner to `reports/summary.md` |
 | `LogReporter` (Lab 04) | `reports/log-report.html` / `.json` | HTTP latency and log analysis, it complements the test report instead of replacing it |
 
 The configuration lives in `vitest.config.mts`, so every member of the team gets the same reports without extra flags.
@@ -523,8 +534,9 @@ export default defineConfig({
   test: {
     reporters: [
       'default',
-      ['html', { outputDir: './reports/vitest-html', singleFile: true }],
-      ['junit', { outputFile: './reports/junit/junit.xml' }],
+      ['html', { outputDir: './reports/html', singleFile: true }],
+      ['junit', { outputFile: './reports/junit.xml' }],
+      ['json', { outputFile: './reports/test-results.json' }],
     ],
     // tags: [...] (section 1.1)
   },
@@ -701,7 +713,8 @@ The improvements K1 to K7 of section 2.3 were reviewed one by one. Six of them w
 | `K4` Tracking of known defects | No way to separate an expected failure from a new one | Tags `product-bug`, `documentation-bug` and `flaky` (with `retry: 2`) declared in the config | `vitest.config.mts` |
 | `K5` Lint errors and warnings | `npm run lint` reported 247 errors and 146 warnings in Pages (718 errors before Activity 1) | 0 errors and 0 warnings. 176 unused reads of case variables and 15 unused imports were removed, 6 unused bindings kept only the call (`await basicRow(p)`), 49 Chai property assertions such as `expect(x).to.be.false` became `expect(x).toBe(false)`, 49 `console.error` calls became `Logger.error` and 97 `any` became `NotionJson`, a single documented alias for the dynamic JSON of Notion that the Zod schemas validate at runtime | 7 test files of Pages, `pagesHooks.ts`, `pagesContext.ts` |
 | `K6` Shared preconditions in `beforeAll` | Every test creates and trashes its own pages and databases | **Discarded.** With tags a run can contain any subset of tests, and a test that depends on data created for another one could fail when it runs alone. Independent preconditions keep every failure isolated and every case runnable by itself. The speed problem is already solved by the smoke suite | None |
-| `K7` HTML and JUnit reports | Only console output | `reports/vitest-html/index.html` (single file) and `reports/junit/junit.xml` | `vitest.config.mts`, `package.json` |
+| `K7` HTML and JUnit reports | Only console output | `reports/html/index.html` (single file), `reports/junit.xml` and `reports/test-results.json` | `vitest.config.mts`, `package.json` |
+| `K8` One Vitest configuration for the team | After merging the branches there were three configs (`vitest.config.ts`, `vitest.unit.config.ts` and `vitest.config.mts`). Vitest loaded `vitest.config.ts` first and ignored the tags, so every Pages file failed in CI with *The Vitest config doesn't define any tags*, and `package.json` had `test:unit` twice | A single `vitest.config.mts` with two projects (`unit` for `core/**/__tests__`, `scenarios` for `tests/scenarios`), the tags of the team, the HTML/JUnit/JSON reporters and the coverage thresholds. Every unit test lives in the `__tests__` folder of its module, the scripts appear once, and `test:smoke` matches `@smoke` and `[Smoke]` so it runs the smoke cases of every module | `vitest.config.mts`, `package.json`, `.github/workflows/ci.yml`, removed `vitest.config.ts` and `vitest.unit.config.ts` |
 
 The refactoring of K5 only removed code without effect. Calls with side effects such as `await basicRow(p)` were kept, `npx tsc --noEmit` still reports no errors and `vitest list` still lists the same 82 entries and the same 10 smoke tests.
 
@@ -744,7 +757,7 @@ npx eslint tests/scenarios/pages tests/hooks/pages
 |---|---|---|---|
 | Shared identifier fixtures (2.3 B1) | `UNASSIGNED_UUID`, `NIL_UUID`, `HEX_31_CHAR` declared as local `const` in 4–5 scenario files | Single module `blocksConstants.ts`, imported by the five scenario files | `tests/hooks/blocks/blocksConstants.ts` (new), `blocks.append/children/delete/update.test.ts` |
 | Suite and priority tags (2.3 B3) | Titles only carried `[Type]`; no way to run a subset | All 61 static cases and the data-driven cases carry `@P1/@P2/@P3`; the five endpoint Happy Paths carry `@smoke` | `tests/scenarios/blocks/*.test.ts` |
-| Reports (2.3 B4) | Only `LogReporter` | HTML + JUnit + JSON reporters, per-module summary script | `vitest.config.ts`, `scripts/summarizeResults.ts`, `package.json` |
+| Reports (2.3 B4) | Only `LogReporter` | HTML + JUnit + JSON reporters, per-module summary script | `vitest.config.ts` (later merged into `vitest.config.mts`), `scripts/summarizeResults.ts`, `package.json` |
 | DataFactory robustness (2.3 B5) | `title()` suffix could be blank/short; `integer(10, 1)` and `pick([])` returned garbage silently | 4-char padded suffix; `RangeError` / `Error` on invalid input | `core/utils/dataFactory.ts` |
 | Rate-limit isolation (2.3 B6) | Burst test could run together with other pipelines | `@P3`, excluded from smoke; `concurrency: notion-api` in CI | `blocks.append.test.ts`, `.github/workflows/ci.yml` |
 
@@ -956,7 +969,7 @@ Combinations of optional parameters (for example `icon` and `cover` in the same 
 | `Logger` | `core/utils/logger.ts` | <!-- TODO --> | <!-- TODO: levels, redaction --> | |
 | `LogReporter` | `core/utils/logReporter.ts` | <!-- TODO --> | <!-- TODO: NDJSON parsing, malformed lines, metrics --> | |
 | `SchemaValidator` | `core/utils/schemaValidator.ts` | <!-- TODO --> | <!-- TODO: validate / assertValid --> | |
-| `DataFactory` | `core/utils/dataFactory.ts` | `tests/unit/core/dataFactory.test.ts` | `title` (prefix, 4-char padded suffix, random=0), `uuid` (v4 format, uniqueness), `text` (length, charset edges), `url`, `integer` (default range, inclusive bounds, min=max, negatives, min>max error), `pick` (membership, first/last element, no mutation, empty error) | Karen Cruz |
+| `DataFactory` | `core/utils/dataFactory.ts` | `core/utils/__tests__/dataFactory.test.ts` | `title` (prefix, 4-char padded suffix, random=0), `uuid` (v4 format, uniqueness), `text` (length, charset edges), `url`, `integer` (default range, inclusive bounds, min=max, negatives, min>max error), `pick` (membership, first/last element, no mutation, empty error) | Karen Cruz |
 
 #### 4.1.2 Prompt Used
 
@@ -1069,7 +1082,7 @@ npx tsc --noEmit
 
 1. **GenAI tool used:** Claude (Anthropic).
 2. **Input provided:** the full source of `core/utils/dataFactory.ts` plus the prompt above (and the testing stack: Vitest 5, TypeScript, Node 22).
-3. **Storage:** `tests/unit/core/dataFactory.test.ts`; Vitest config in `vitest.unit.config.ts` (`include: tests/unit/**`), separate from the live-API config so unit tests run without a Notion token.
+3. **Storage:** `tests/unit/core/dataFactory.test.ts`; Vitest config in `vitest.unit.config.ts` (`include: tests/unit/**`), separate from the live-API config so unit tests run without a Notion token. After the merge with the rest of the team, the file was moved to `core/utils/__tests__/dataFactory.test.ts` and `vitest.unit.config.ts` was merged into the `unit` project of `vitest.config.mts`, so `npm run test:unit` runs it together with the other unit tests.
 4. **Review and adjustments:** the generated tests were read line by line and run. The first run exposed three real defects in `DataFactory` that the tests documented: (a) `title()` produced a short or empty suffix when `Math.random()` returned values such as `0.5` or `0`; (b) `integer(10, 1)` returned a number outside the range instead of failing; (c) `pick([])` returned `undefined` typed as `T`. The code was fixed (padding, `RangeError`, `Error`) and the tests kept as regression protection. Flaky-prone assertions (uniqueness of 50 random titles) were relaxed to `size > 1`.
 5. **Mocking strategy:** `vi.spyOn(Math, 'random')` for deterministic boundaries (`0` → first element/min, `0.999999` → last element/max), restored with `vi.restoreAllMocks()` in `afterEach`. `DataFactory` has no HTTP or env dependency, so Axios and `process.env` are not involved.
 6. **Execution:** commands below.
@@ -1090,30 +1103,28 @@ npm run test:coverage
 | `SchemaValidator` | 0 | | | 0% | 0% |
 | `DataFactory` | 26 | 26 | 0 | 100 % | 100 % |
 | `assertions.ts` (not in scope) | 0 | | | 0% | 0% |
-| **Total `core/`** | **70** | **70** | **0** | Pending re-run ⁴ | Pending re-run ⁴ |
+| **Total `core/`** | **70** | **70** | **0** | **40.39%** | **38.07%** |
 
-⁴ The coverage output below was measured before the `DataFactory` tests of Karen Ivonne Cruz Alvarez were merged (44 tests, 36.25% of lines and 34.71% of branches). The final total of `core/` must be measured again with `npm run test:unit:coverage` once the four suites run together.
-
-The coverage was measured on 2026-11-30 with `npm run test:unit:coverage` (Vitest 5.1.1 with `@vitest/coverage-v8`), after moving every unit test to the `__tests__` folder of its module so the same command runs the three suites together.
+The coverage was measured on 2026-11-30 with `npm run test:unit:coverage` (Vitest 5.1.1 with `@vitest/coverage-v8`), after merging the four unit suites into the `unit` project of `vitest.config.mts` and moving every test file to the `__tests__` folder of its module.
 
 ```text
 ---------------------|---------|----------|---------|---------|-------------------
 File                 | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
 ---------------------|---------|----------|---------|---------|-------------------
-All files            |   36.11 |    34.71 |   44.44 |   36.25 |
+All files            |   40.62 |    38.07 |      60 |   40.39 |
  api                 |     100 |      100 |     100 |     100 |
   RequestManager.ts  |     100 |      100 |     100 |     100 |
- utils               |   25.11 |    24.09 |   30.55 |   25.23 |
-  assertions.ts      |       0 |        0 |       0 |       0 | 5-262
-  dataFactory.ts     |       0 |        0 |       0 |       0 | 15-52
+ utils               |   30.59 |    28.23 |      50 |   30.27 |
+  assertions.ts      |       0 |        0 |       0 |       0 | 5-266
+  dataFactory.ts     |     100 |      100 |     100 |     100 |
   envConfig.ts       |     100 |      100 |     100 |     100 |
-  logReporter.ts     |       0 |        0 |       0 |       0 | 46-562
+  logReporter.ts     |       0 |        0 |       0 |       0 | 46-569
   logger.ts          |     100 |      100 |     100 |     100 |
-  schemaValidator.ts |       0 |        0 |       0 |       0 | 6-18
+  schemaValidator.ts |       0 |        0 |       0 |       0 | 9-21
 ---------------------|---------|----------|---------|---------|-------------------
 ```
 
-The three components that already have unit tests (`RequestManager`, `Logger` and `EnvConfig`) reach 100% of statements, branches, functions and lines. The total of `core/` stays at 36.25% of lines because `logReporter.ts`, `schemaValidator.ts` and `dataFactory.ts` had no unit tests in that run. `DataFactory` is now covered by the 26 tests of Karen Ivonne Cruz Alvarez, while `LogReporter` and `SchemaValidator` are still pending in table 4.1.1. `assertions.ts` also counts in the total, although it imports `vitest` and the Notion schemas and works as a helper of the API tests rather than as core logic. Section 2.3 already suggests moving it to `tests/hooks/common/`, which would remove it from this measurement.
+The four components that have unit tests (`RequestManager`, `Logger`, `EnvConfig` and `DataFactory`) reach 100% of statements, branches, functions and lines, and the coverage thresholds of `vitest.config.mts` keep them there in every pipeline run. The total of `core/` is 40.39% of lines and 38.07% of branches because `logReporter.ts` (lines 46 to 569) and `schemaValidator.ts` still have no unit tests, and they are pending in table 4.1.1. `assertions.ts` also counts in the total, although it imports `vitest` and the Notion schemas and works as a helper of the API tests rather than as core logic. Section 2.3 already suggests moving it to `tests/hooks/common/`, which would remove it from this measurement.
 
 ![Unit Tests Coverage of core/](./caps/kevin_uruchi/act4_unit_coverage.png)
 
@@ -1161,9 +1172,9 @@ Write the unit tests in core/utils/__tests__/envConfig.test.ts following these r
 
 ```bash
 npm install                    # installs @vitest/coverage-v8 (devDependency, same version as Vitest)
-npm run test:unit              # vitest run core          -> every unit test of core/
-npm run test:unit:coverage     # vitest run core --coverage -> reports/coverage/index.html
-npx vitest run core --tags-filter=unit
+npm run test:unit              # vitest run --project unit            -> every unit test in core/**/__tests__
+npm run test:unit:coverage     # vitest run --project unit --coverage -> coverage/index.html
+npx vitest run --project unit --tags-filter=unit
 ```
 
 ##### Defect Found and Fixed in `EnvConfig`
@@ -1234,7 +1245,7 @@ The coverage shown here is code coverage of `envConfig.ts` produced by the unit 
 | `regression` | Full suite or the suite chosen on manual dispatch | Yes |
 | `notify-nightly-failure` | Opens a GitHub issue when the scheduled run fails | No |
 
-**Triggers:** `push` to `main` and `week_*`; `pull_request` to `main`; nightly `schedule` (06:00 UTC); manual `workflow_dispatch` with a `suite` input (`smoke`, `regression`, `e2e`, `blocks`).
+**Triggers:** `push` to `main` and `week_*`; `pull_request` to `main` and `week_*`; nightly `schedule` (06:00 UTC); manual `workflow_dispatch` with a `suite` input (`smoke`, `regression`, `e2e`, `blocks`, `pages`).
 
 #### 5.1.1 Pipeline Diagram
 
@@ -1276,7 +1287,7 @@ on:
   push:
     branches: [main, "week_*"]
   pull_request:
-    branches: [main]
+    branches: [main, "week_*"]
   schedule:
     - cron: "0 6 * * *" # 06:00 UTC = 02:00 America/La_Paz, full nightly regression
   workflow_dispatch:
@@ -1285,7 +1296,7 @@ on:
         description: "Suite to run against Notion"
         type: choice
         default: regression
-        options: [smoke, regression, e2e, blocks]
+        options: [smoke, regression, e2e, blocks, pages]
 
 # Notion rate-limits per integration (~3 req/s): never run two live-API workflows at once.
 concurrency:
@@ -1298,7 +1309,8 @@ permissions:
 env:
   NODE_VERSION: "22"
   NOTION_BASE_URL: https://api.notion.com/v1
-  NOTION_VERSION: "2025-09-03"
+  NOTION_VERSION: ${{ vars.NOTION_VERSION || '2025-09-03' }}
+  PAGES_SLA_MS: ${{ vars.PAGES_SLA_MS || '5000' }}
   LOG_LEVEL: info
 
 jobs:
@@ -1328,8 +1340,7 @@ jobs:
           name: unit-and-coverage-${{ github.run_number }}
           path: |
             coverage/
-            reports/unit-*.xml
-            reports/unit-*.json
+            reports/
           retention-days: 30
           if-no-files-found: ignore
 
@@ -1341,13 +1352,23 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
+    env: &notion-env
+      # Secrets
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-      PARENT_PAGE_ID: ${{ secrets.PARENT_PAGE_ID }}
-      NOTION_ROOT_PAGE_ID: ${{ secrets.NOTION_ROOT_PAGE_ID }}
       RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
       OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
       OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+      OAUTH_ACCESS_TOKEN: ${{ secrets.OAUTH_ACCESS_TOKEN }}
+      OAUTH_REFRESH_TOKEN: ${{ secrets.OAUTH_REFRESH_TOKEN }}
+      OAUTH_AUTH_CODE: ${{ secrets.OAUTH_AUTH_CODE }}
+      # Variables
+      NOTION_ROOT_PAGE_ID: ${{ vars.NOTION_ROOT_PAGE_ID }}
+      PARENT_PAGE_ID: ${{ vars.PARENT_PAGE_ID }}
+      NOTION_UNSHARED_PAGE_ID: ${{ vars.NOTION_UNSHARED_PAGE_ID }}
+      NOTION_PAGE_ID: ${{ vars.NOTION_PAGE_ID }}
+      NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
+      NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
+      OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -1385,12 +1406,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
-      PARENT_PAGE_ID: ${{ secrets.PARENT_PAGE_ID }}
-      NOTION_ROOT_PAGE_ID: ${{ secrets.NOTION_ROOT_PAGE_ID }}
-      RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
-      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
-      OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+      <<: *notion-env
       SUITE: ${{ github.event.inputs.suite || 'regression' }}
     steps:
       - uses: actions/checkout@v4
@@ -1405,6 +1421,7 @@ jobs:
             smoke)  npm run test:smoke ;;
             e2e)    npm run test:e2e ;;
             blocks) npm run test:blocks ;;
+            pages)  npm run test:pages ;;
             *)      npm run test:regression ;;
           esac
       - name: Summary by module / owner
@@ -1438,7 +1455,6 @@ jobs:
         run: |
           gh issue create --repo "$GITHUB_REPOSITORY" \
             --title "Nightly regression failed — $(date -u +%F)" \
-           
             --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Download the artifacts (reports/html, junit.xml, logs) to triage."
 ```
 
@@ -1446,12 +1462,17 @@ jobs:
 
 | Secret / Variable | Stored In | Used By |
 |---|---|---|
-| `NOTION_TOKEN` | Repository secret (Settings → Secrets and variables → Actions) | `smoke`, `regression` (`EnvConfig` throws if missing) |
-| `PARENT_PAGE_ID` | Repository secret | Blocks and Pages hooks (`resolveParentPageId`) |
-| `NOTION_ROOT_PAGE_ID` | Repository secret | Pages and Databases preconditions |
-| `RESTRICTED_TOKEN` | Repository secret | Users module (`TC_USR_GET_006`, 403 case) |
+| `NOTION_TOKEN` | Repository **secret** (Settings → Secrets and variables → Actions), read with `secrets.NOTION_TOKEN` | `smoke`, `regression` (`EnvConfig` throws if missing) |
+| `RESTRICTED_TOKEN` | Repository secret | Users module (403 case) |
 | `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | Repository secrets | OAuth suites and `RequestManager` basic auth |
-| `NOTION_BASE_URL`, `NOTION_VERSION`, `LOG_LEVEL` | Plain `env:` in the workflow (not secret) | All live-API jobs |
+| `OAUTH_ACCESS_TOKEN`, `OAUTH_REFRESH_TOKEN`, `OAUTH_AUTH_CODE` | Repository secrets | OAuth suites (interactive grants are skipped when they are placeholders) |
+| `NOTION_ROOT_PAGE_ID`, `PARENT_PAGE_ID` | Repository **variables**, read with `vars.X` | Pages, Blocks and Databases preconditions |
+| `NOTION_UNSHARED_PAGE_ID` | Repository variable | Pages (`TC_PAGES_PROP_012`, `TC_PAGES_PATCH_021`, skipped if empty) |
+| `NOTION_PAGE_ID`, `NOTION_DATABASE_ID`, `NOTION_USER_ID` | Repository variables | Blocks, Databases and Users suites |
+| `NOTION_VERSION` (`2025-09-03`), `PAGES_SLA_MS` (`5000`), `OAUTH_REDIRECT_URI` | Repository variables, with a default in the workflow for the first two | All live-API jobs |
+| `NOTION_BASE_URL`, `LOG_LEVEL` | Plain `env:` in the workflow | All jobs |
+
+Every ID must belong to the same Notion workspace as the `NOTION_TOKEN` of the pipeline, because the integration only sees the pages shared with it.
 
 Rules: `.env` is never committed (only `.env.example`); secrets are not exposed to pull requests from forks (the `smoke` job is skipped for them); the `Logger` redacts `Authorization`, `token`, `client_secret` and similar fields, so tokens do not leak into the uploaded `logs/` artifact. The six secrets must be created in the repository before the first live run; the workflow cannot create them.
 

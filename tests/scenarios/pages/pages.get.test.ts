@@ -36,7 +36,7 @@ describe(
     });
 
     it(
-      'TC_PAGES_GET_001 - [Happy Path] Verify that a page can be retrieved by its ID',
+      'TC_PAGES_GET_001 - [Happy Path] @smoke @P1 Verify that a page can be retrieved by its ID',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_GET_001', (req) =>

@@ -38,7 +38,7 @@ describe(
     });
 
     it(
-      'TC_PAGES_MOVE_001 - [Happy Path] Verify that a page can be moved under another page',
+      'TC_PAGES_MOVE_001 - [Happy Path] @smoke @P1 Verify that a page can be moved under another page',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_MOVE_001', (req) =>

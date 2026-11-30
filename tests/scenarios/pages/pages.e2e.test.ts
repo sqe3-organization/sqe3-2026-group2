@@ -84,7 +84,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     };
 
     it(
-      'TC_E2E_001_Step1 - Create a database whose data source has every writable property type',
+      'TC_E2E_001_Step1 - [E2E] @smoke @P1 Create a database whose data source has every writable property type',
       { tags: ['e2e', 'p1'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_001_Step1');
@@ -102,7 +102,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_001_Step2 - POST /v1/pages with all properties and compare the response with the request',
+      'TC_E2E_001_Step2 - [E2E] @smoke @P1 POST /v1/pages with all properties and compare the response with the request',
       { tags: ['e2e', 'p1'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_001_Step2');
@@ -122,7 +122,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_001_Step3 - GET /v1/pages/{id} and compare each value with the request (data integrity)',
+      'TC_E2E_001_Step3 - [E2E] @smoke @P1 GET /v1/pages/{id} and compare each value with the request (data integrity)',
       { tags: ['e2e', 'p1'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_001_Step3');
@@ -158,7 +158,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     };
 
     it(
-      'TC_E2E_002_Step1 - Create a full row and snapshot last_edited_time',
+      'TC_E2E_002_Step1 - [E2E] Create a full row and snapshot last_edited_time',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_002_Step1');
@@ -174,7 +174,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_002_Step2 - PATCH number, select and date',
+      'TC_E2E_002_Step2 - [E2E] PATCH number, select and date',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_002_Step2');
@@ -201,7 +201,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_002_Step3 - GET /v1/pages/{id} returns the new values',
+      'TC_E2E_002_Step3 - [E2E] GET /v1/pages/{id} returns the new values',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_002_Step3');
@@ -215,7 +215,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_002_Step4 - GET /v1/pages/{id}/properties/{property_id} returns the new values',
+      'TC_E2E_002_Step4 - [E2E] GET /v1/pages/{id}/properties/{property_id} returns the new values',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_002_Step4');
@@ -233,7 +233,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_003_Step1 - Query the data source with a filter on the three updated values',
+      'TC_E2E_003_Step1 - [E2E] Query the data source with a filter on the three updated values',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_003_Step1');
@@ -269,7 +269,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     const s = { rowId: '', ds: '', expected: {} as Record<string, NotionJson> };
 
     it(
-      'TC_E2E_004_Step1 - Create a row with known properties and 3 blocks',
+      'TC_E2E_004_Step1 - [E2E] Create a row with known properties and 3 blocks',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_004_Step1');
@@ -285,7 +285,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_004_Step2 - PATCH in_trash true, GET the page and check it is absent from the query',
+      'TC_E2E_004_Step2 - [E2E] PATCH in_trash true, GET the page and check it is absent from the query',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_004_Step2');
@@ -301,7 +301,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_004_Step3 - PATCH in_trash false and compare properties, blocks and query with the snapshot',
+      'TC_E2E_004_Step3 - [E2E] PATCH in_trash false and compare properties, blocks and query with the snapshot',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_004_Step3');
@@ -361,7 +361,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     };
 
     it(
-      'TC_E2E_006_Step1 - Create two parent pages, two data sources and a page under parent A',
+      'TC_E2E_006_Step1 - [E2E] Create two parent pages, two data sources and a page under parent A',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_006_Step1');
@@ -393,15 +393,19 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
       }
     );
 
-    it('TC_E2E_006_Step2 - Move to parent B', { tags: ['e2e', 'p2'], timeout: T }, async () => {
-      beginStep(h.flow, 'TC_E2E_006_Step2');
-      stepOk(await move(s.id, PARENT(s.p2)), 200, 'Move 1');
-      await verifyAfterMove(1, 'page_id', s.p2);
-      assertChecks();
-    });
+    it(
+      'TC_E2E_006_Step2 - [E2E] Move to parent B',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_006_Step2');
+        stepOk(await move(s.id, PARENT(s.p2)), 200, 'Move 1');
+        await verifyAfterMove(1, 'page_id', s.p2);
+        assertChecks();
+      }
+    );
 
     it(
-      'TC_E2E_006_Step3 - Move to data source A',
+      'TC_E2E_006_Step3 - [E2E] Move to data source A',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_006_Step3');
@@ -412,7 +416,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_006_Step4 - Set Count and move to data source B with a different schema',
+      'TC_E2E_006_Step4 - [E2E] Set Count and move to data source B with a different schema',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_006_Step4');
@@ -433,7 +437,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_006_Step5 - Move back to parent A and keep only title',
+      'TC_E2E_006_Step5 - [E2E] Move back to parent A and keep only title',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_006_Step5');
@@ -457,7 +461,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
       (await childPages(s.p)).filter((b: NotionJson) => b.child_page?.title === s.title);
 
     it(
-      'TC_E2E_011_Step1 - Create with an invalid token is rejected and creates nothing',
+      'TC_E2E_011_Step1 - [E2E] Create with an invalid token is rejected and creates nothing',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_011_Step1');
@@ -476,7 +480,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_011_Step2 - Resend with the valid token and find exactly one page with that title',
+      'TC_E2E_011_Step2 - [E2E] Resend with the valid token and find exactly one page with that title',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_011_Step2');
@@ -495,7 +499,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_011_Step3 - Invalid block, invalid property and invalid destination are rejected',
+      'TC_E2E_011_Step3 - [E2E] Invalid block, invalid property and invalid destination are rejected',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_011_Step3');
@@ -522,7 +526,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
     );
 
     it(
-      'TC_E2E_011_Step4 - GET the page and search: no new page, no changed property, no changed parent',
+      'TC_E2E_011_Step4 - [E2E] GET the page and search: no new page, no changed property, no changed parent',
       { tags: ['e2e', 'p2'], timeout: T },
       async () => {
         beginStep(h.flow, 'TC_E2E_011_Step4');

@@ -45,7 +45,7 @@ describe(
     });
 
     it(
-      'TC_PAGES_001 - [Happy Path] Verify that a page can be created under a parent page',
+      'TC_PAGES_001 - [Happy Path] @smoke @P1 Verify that a page can be created under a parent page',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_001', (req) =>
@@ -122,7 +122,7 @@ describe(
     );
 
     it(
-      'TC_PAGES_002 - [Happy Path] Verify that a row can be created in a data source',
+      'TC_PAGES_002 - [Happy Path] @smoke @P1 Verify that a row can be created in a data source',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_002', (req) =>
@@ -348,7 +348,7 @@ describe(
     );
 
     it(
-      'TC_PAGES_012 - [Negative] Verify that a request without the Authorization header is rejected with 401',
+      'TC_PAGES_012 - [Negative] @smoke @P1 Verify that a request without the Authorization header is rejected with 401',
       { tags: ['negative', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase(

@@ -38,7 +38,7 @@ describe(
     });
 
     it(
-      'TC_PAGES_PATCH_001 - [Happy Path] Verify that one property can be updated',
+      'TC_PAGES_PATCH_001 - [Happy Path] @smoke @P1 Verify that one property can be updated',
       { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
       async () => {
         const testCase = startCase('TC_PAGES_PATCH_001', (req) =>
