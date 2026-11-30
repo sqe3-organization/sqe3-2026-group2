@@ -8,7 +8,7 @@ import { assertCommonHeadersAndSla, assertNotionErrorContract } from '../../../c
 describe('File Uploads Module — Extra Tests (Valentina Molina)', () => {
   const fileUploadsAPI = new FileUploadsAPI();
   const hooks = new FileUploadsHooks();
-  const ctx = ValentinaTestContextManager.getInstance();
+  const _ctx = ValentinaTestContextManager.getInstance();
 
   beforeAll(() => {
     hooks.setup();
