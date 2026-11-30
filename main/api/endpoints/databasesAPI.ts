@@ -89,15 +89,33 @@ export class DatabasesAPI {
   }
 
   /**
-   * POST /v1/databases/:database_id/query
-   * Queries a database (legacy compatibility wrapper; in 2025-09-03 queries moved to /data_sources/:id/query).
+   * Queries the rows of a database.
+   *
+   * Since Notion-Version 2025-09-03 rows belong to the data sources of a database, and the old
+   * POST /v1/databases/:database_id/query returns 400. This wrapper keeps the same signature for the
+   * suites: it retrieves the database, takes its first data source and calls
+   * POST /v1/data_sources/:data_source_id/query. When the database cannot be retrieved (404 for a
+   * database that does not exist, 400 for a malformed ID) that response is returned unchanged.
    */
   async queryDatabase(
     databaseId: string,
     body: Record<string, unknown> | string = {},
     options?: CustomClientOptions
   ): Promise<TimedAxiosResponse> {
-    const encodedId = databaseId ? encodeURIComponent(databaseId) : '';
-    return this.send('POST', `/databases/${encodedId}/query`, body, options);
+    const database = await this.getDatabase(databaseId, options);
+    if (database.status !== 200) {
+      return database;
+    }
+    const dataSources = (database.data as { data_sources?: Array<{ id?: string }> }).data_sources;
+    const dataSourceId = dataSources?.[0]?.id;
+    if (!dataSourceId) {
+      return database;
+    }
+    return this.send(
+      'POST',
+      `/data_sources/${encodeURIComponent(dataSourceId)}/query`,
+      body,
+      options
+    );
   }
 }

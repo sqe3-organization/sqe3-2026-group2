@@ -3,7 +3,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { DataSourcesHooks } from '../../hooks/dataSources/dataSourcesHooks';
 import { ValentinaTestContextManager } from '../../hooks/common/valentinaTestContext';
-import { assertCommonHeadersAndSla, assertNotionErrorContract } from '../../../core/utils/assertions';
+import {
+  assertCommonHeadersAndSla,
+  assertNotionErrorContract,
+} from '../../../core/utils/assertions';
 
 describe('Data Sources Module — Extra Tests (Valentina Molina)', () => {
   const dataSourcesAPI = new DataSourcesAPI();

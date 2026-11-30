@@ -1,0 +1,192 @@
+# .github/workflows/ci.yml
+# CI + continuous testing for the Notion API automation framework (SQE III — Lab 05).
+name: CI
+
+on:
+  push:
+    branches: [main, "week_*"]
+  pull_request:
+    branches: [main, "week_*"]
+  schedule:
+    - cron: "0 6 * * *" # 06:00 UTC = 02:00 America/La_Paz, full nightly regression
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Suite to run against Notion"
+        type: choice
+        default: regression
+        options: [smoke, regression, e2e, blocks, pages]
+
+# Notion rate-limits per integration (~3 req/s): never run two live-API workflows at once.
+concurrency:
+  group: notion-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+  NOTION_BASE_URL: https://api.notion.com/v1
+  NOTION_VERSION: ${{ vars.NOTION_VERSION || '2025-09-03' }}
+  PAGES_SLA_MS: ${{ vars.PAGES_SLA_MS || '5000' }}
+  LOG_LEVEL: info
+
+jobs:
+  # ---------------------------------------------------------------- static checks + unit tests (no secrets)
+  quality:
+    name: Lint, types and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NOTION_TOKEN: dummy-token-for-unit-tests # unit tests never reach the network
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - name: Unit tests with coverage (core/)
+        run: npm run test:coverage
+      - name: Publish unit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-and-coverage-${{ github.run_number }}
+          path: |
+            coverage/
+            reports/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- smoke: every push / PR (live Notion API)
+  smoke:
+    name: Smoke tests (@smoke)
+    needs: quality
+    # Secrets are not exposed to PRs coming from forks.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Secrets
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
+      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+      OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+      OAUTH_ACCESS_TOKEN: ${{ secrets.OAUTH_ACCESS_TOKEN }}
+      OAUTH_REFRESH_TOKEN: ${{ secrets.OAUTH_REFRESH_TOKEN }}
+      OAUTH_AUTH_CODE: ${{ secrets.OAUTH_AUTH_CODE }}
+      # Variables
+      NOTION_ROOT_PAGE_ID: ${{ vars.NOTION_ROOT_PAGE_ID }}
+      PARENT_PAGE_ID: ${{ vars.PARENT_PAGE_ID }}
+      NOTION_UNSHARED_PAGE_ID: ${{ vars.NOTION_UNSHARED_PAGE_ID }}
+      NOTION_PAGE_ID: ${{ vars.NOTION_PAGE_ID }}
+      NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
+      NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
+      OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Run smoke suite
+        run: npm run test:smoke
+      - name: Summary by module / owner
+        if: always()
+        run: npm run report:summary
+      - name: Log report
+        if: always()
+        run: npm run report:logs
+      - name: Publish smoke reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-reports-${{ github.run_number }}
+          path: |
+            reports/
+            logs/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- regression: main, nightly, manual
+  regression:
+    name: Regression tests (full suite)
+    needs: smoke
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Secrets
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
+      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+      OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+      OAUTH_ACCESS_TOKEN: ${{ secrets.OAUTH_ACCESS_TOKEN }}
+      OAUTH_REFRESH_TOKEN: ${{ secrets.OAUTH_REFRESH_TOKEN }}
+      OAUTH_AUTH_CODE: ${{ secrets.OAUTH_AUTH_CODE }}
+      # Variables
+      NOTION_ROOT_PAGE_ID: ${{ vars.NOTION_ROOT_PAGE_ID }}
+      PARENT_PAGE_ID: ${{ vars.PARENT_PAGE_ID }}
+      NOTION_UNSHARED_PAGE_ID: ${{ vars.NOTION_UNSHARED_PAGE_ID }}
+      NOTION_PAGE_ID: ${{ vars.NOTION_PAGE_ID }}
+      NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
+      NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
+      OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
+      SUITE: ${{ github.event.inputs.suite || 'regression' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Run selected suite
+        run: |
+          case "$SUITE" in
+            smoke)  npm run test:smoke ;;
+            e2e)    npm run test:e2e ;;
+            blocks) npm run test:blocks ;;
+            pages)  npm run test:pages ;;
+            *)      npm run test:regression ;;
+          esac
+      - name: Summary by module / owner
+        if: always()
+        run: npm run report:summary
+      - name: Log report
+        if: always()
+        run: npm run report:logs
+      - name: Publish regression reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-reports-${{ github.run_number }}
+          path: |
+            reports/
+            logs/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  # ---------------------------------------------------------------- monitoring: open an issue when the nightly run fails
+  notify-nightly-failure:
+    name: Open issue on nightly failure
+    needs: [quality, smoke, regression]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Nightly regression failed — $(date -u +%F)" \
+            --body "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Download the artifacts (reports/html, junit.xml, logs) to triage."

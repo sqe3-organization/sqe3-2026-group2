@@ -8,6 +8,7 @@ import { SchemaValidator } from '../../../core/utils/schemaValidator';
 import { BlockChildrenQueryParams, BlocksAPI } from '../../../main/api/endpoints/blocksAPI';
 import blocksDataset from '../../../main/api/resources/data/blocks_dataset.json';
 import { BlockChildrenListSchema } from '../../../main/api/resources/schemas/blocksSchemas';
+import { UNASSIGNED_UUID, NIL_UUID } from '../../hooks/blocks/blocksConstants';
 import {
   cleanupBlocksContext,
   createBlocksTestContext,
@@ -17,9 +18,6 @@ import {
   setupBlocksContext,
   throttleBlocksRequest,
 } from '../../hooks/blocks/blocksHooks';
-
-const UNASSIGNED_UUID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)', () => {
   const blocksAPI = new BlocksAPI();
@@ -45,7 +43,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
   // ============================================================================
   // Happy Path & Cursor Pagination Scenarios
   // ============================================================================
-  it('TC_BLK_CHL_001 - [Happy Path] Retrieve children list on parent page with default pagination (200 OK)', async () => {
+  it('TC_BLK_CHL_001 - [Happy Path] @smoke @P1 Retrieve children list on parent page with default pagination (200 OK)', async () => {
     const res = await blocksAPI.getChildren(ctx.parentPageId);
     ctx.lastResponse = res;
 
@@ -59,7 +57,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     expect(typeof parsed.has_more).toBe('boolean');
   });
 
-  it('TC_BLK_CHL_002 - [Happy Path] Traverse cursor-based pagination (page_size=1 & start_cursor) with non-overlapping IDs (200 OK)', async () => {
+  it('TC_BLK_CHL_002 - [Happy Path] @P2 Traverse cursor-based pagination (page_size=1 & start_cursor) with non-overlapping IDs (200 OK)', async () => {
     const page1Res = await blocksAPI.getChildren(ctx.sandboxContainerId, { page_size: 1 });
     ctx.lastResponse = page1Res;
 
@@ -87,7 +85,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     expect(page2.results[0].id).not.toBe(page1BlockId);
   });
 
-  it('TC_BLK_CHL_003 - [Happy Path] Retrieve children of a childless paragraph block returns empty results: [] and has_more: false (200 OK)', async () => {
+  it('TC_BLK_CHL_003 - [Happy Path] @P2 Retrieve children of a childless paragraph block returns empty results: [] and has_more: false (200 OK)', async () => {
     const res = await blocksAPI.getChildren(ctx.activeBlockId);
     ctx.lastResponse = res;
 
@@ -100,7 +98,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     expect(parsed.next_cursor).toBeNull();
   });
 
-  it('TC_BLK_CHL_004 - [Happy Path] Retrieve direct nested children of a toggle block (200 OK)', async () => {
+  it('TC_BLK_CHL_004 - [Happy Path] @P2 Retrieve direct nested children of a toggle block (200 OK)', async () => {
     const res = await blocksAPI.getChildren(ctx.nestedBlockId);
     ctx.lastResponse = res;
 
@@ -112,7 +110,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     expect(parsed.results[0].parent.block_id).toBe(ctx.nestedBlockId);
   });
 
-  it('TC_BLK_CHL_015 - [E2E] Paginated block tree traversal across multiple cursor pages with zero duplicate IDs (E2E Flow 2)', async () => {
+  it('TC_BLK_CHL_015 - [E2E] @P2 Paginated block tree traversal across multiple cursor pages with zero duplicate IDs (E2E Flow 2)', async () => {
     const treeContainerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_CHL_015');
     await throttleBlocksRequest();
 
@@ -151,7 +149,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
   // ============================================================================
   // Negative Auth, Header & Identifier Validation Scenarios
   // ============================================================================
-  it('TC_BLK_CHL_005a - [Negative] Reject children listing with invalid Bearer token (401 unauthorized)', async () => {
+  it('TC_BLK_CHL_005a - [Negative] @P1 Reject children listing with invalid Bearer token (401 unauthorized)', async () => {
     const res = await blocksAPI.getChildren(ctx.parentPageId, undefined, {
       authType: 'bearer',
       bearerToken: 'ntn_forged_children_token_005',
@@ -161,14 +159,14 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_CHL_005b - [Negative] Reject children listing without Authorization header (401 unauthorized)', async () => {
+  it('TC_BLK_CHL_005b - [Negative] @P1 Reject children listing without Authorization header (401 unauthorized)', async () => {
     const res = await blocksAPI.getChildren(ctx.parentPageId, undefined, { authType: 'none' });
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_CHL_006 - [Negative] Reject children listing when Notion-Version header is omitted (400 missing_version)', async () => {
+  it('TC_BLK_CHL_006 - [Negative] @P2 Reject children listing when Notion-Version header is omitted (400 missing_version)', async () => {
     const res = await blocksAPI.getChildren(ctx.parentPageId, undefined, {
       omitNotionVersion: true,
     });
@@ -177,21 +175,21 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
     assertNotionErrorContract(res, 400, 'missing_version');
   });
 
-  it('TC_BLK_CHL_007 - [Negative] Return 404 Not Found when listing children of non-existent block UUID', async () => {
+  it('TC_BLK_CHL_007 - [Negative] @P2 Return 404 Not Found when listing children of non-existent block UUID', async () => {
     const res = await blocksAPI.getChildren(UNASSIGNED_UUID);
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 404, 'object_not_found');
   });
 
-  it('TC_BLK_CHL_008 - [Negative] Reject children listing for syntactically invalid UUID (400 validation_error)', async () => {
+  it('TC_BLK_CHL_008 - [Negative] @P2 Reject children listing for syntactically invalid UUID (400 validation_error)', async () => {
     const res = await blocksAPI.getChildren('not-a-valid-uuid');
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_CHL_014 - [Boundary] Return 404 Not Found when listing children of all-zero nil UUID', async () => {
+  it('TC_BLK_CHL_014 - [Boundary] @P3 Return 404 Not Found when listing children of all-zero nil UUID', async () => {
     const res = await blocksAPI.getChildren(NIL_UUID);
     ctx.lastResponse = res;
 
@@ -203,7 +201,7 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
   // ============================================================================
   describe('Data-Driven Pagination Boundaries (blocks_dataset.json)', () => {
     for (const testCase of blocksDataset.paginationBoundaries) {
-      it(`${testCase.caseId} - [${testCase.category}] ${testCase.description}`, async () => {
+      it(`${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`, async () => {
         const res = await blocksAPI.getChildren(
           ctx.parentPageId,
           testCase.params as BlockChildrenQueryParams

@@ -13,7 +13,7 @@ export const NotionErrorSchema = z.object({
 
 export const PaginatedListSchema = z.object({
   object: z.literal('list'),
-  results: z.array(z.record(z.string(), z.any())), 
+  results: z.array(z.record(z.string(), z.any())),
   next_cursor: z.string().nullable(),
   has_more: z.boolean(),
   request_id: z.string().optional(),

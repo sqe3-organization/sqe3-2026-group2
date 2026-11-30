@@ -14,6 +14,7 @@ import {
   BlockObjectSchema,
   UUIDv4Regex,
 } from '../../../main/api/resources/schemas/blocksSchemas';
+import { UNASSIGNED_UUID, HEX_31_CHAR } from '../../hooks/blocks/blocksConstants';
 import {
   cleanupBlocksContext,
   createBlocksTestContext,
@@ -33,9 +34,6 @@ interface ParagraphBlockResponse extends BlockObject {
     rich_text: Array<{ text: { content: string } }>;
   };
 }
-
-const UNASSIGNED_UUID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
-const HEX_31_CHAR = 'f47ac10b58cc4372a5670e02b2c3d47';
 
 describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)', () => {
   const blocksAPI = new BlocksAPI();
@@ -61,7 +59,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
   // ============================================================================
   // Happy Path & Preconditioned Append Scenarios
   // ============================================================================
-  it('TC_BLK_APP_001 - [Happy Path] Append a single paragraph block and verify persistence via GET (200 OK)', async () => {
+  it('TC_BLK_APP_001 - [Happy Path] @smoke @P1 Append a single paragraph block and verify persistence via GET (200 OK)', async () => {
     const content = `Hello from Vitest TC_BLK_APP_001 - ${DataFactory.text(6)}`;
     const res = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [paragraphBlock(content)],
@@ -92,7 +90,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     expect(retrieved.paragraph.rich_text[0].text.content).toBe(content);
   });
 
-  it('TC_BLK_APP_002 - [Happy Path] Append 12 rich block types preserving insertion order (200 OK)', async () => {
+  it('TC_BLK_APP_002 - [Happy Path] @P2 Append 12 rich block types preserving insertion order (200 OK)', async () => {
     const containerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_APP_002');
     await throttleBlocksRequest();
 
@@ -159,7 +157,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     ]);
   });
 
-  it('TC_BLK_APP_003 - [Happy Path] Insert child block after a specific sibling using after parameter (200 OK)', async () => {
+  it('TC_BLK_APP_003 - [Happy Path] @P2 Insert child block after a specific sibling using after parameter (200 OK)', async () => {
     const containerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_APP_003');
     await throttleBlocksRequest();
 
@@ -190,7 +188,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     expect(texts).toEqual(['First Sibling', 'Inserted Second Sibling', 'Third Sibling']);
   });
 
-  it('TC_BLK_APP_004 - [Happy Path] Append 2 levels of nested children in a single request (200 OK)', async () => {
+  it('TC_BLK_APP_004 - [Happy Path] @P2 Append 2 levels of nested children in a single request (200 OK)', async () => {
     const res = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [toggleBlock('Outer Toggle', [paragraphBlock('Inner Nested Paragraph')])],
     });
@@ -207,7 +205,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
   // ============================================================================
   // Negative Auth & Header Validation Scenarios
   // ============================================================================
-  it('TC_BLK_APP_005a - [Negative] Reject append request with invalid Bearer token (401 unauthorized)', async () => {
+  it('TC_BLK_APP_005a - [Negative] @P1 Reject append request with invalid Bearer token (401 unauthorized)', async () => {
     const res = await blocksAPI.appendChildren(
       ctx.parentPageId,
       { children: [] },
@@ -218,7 +216,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_APP_005b - [Negative] Reject append request without Authorization header (401 unauthorized)', async () => {
+  it('TC_BLK_APP_005b - [Negative] @P1 Reject append request without Authorization header (401 unauthorized)', async () => {
     const res = await blocksAPI.appendChildren(
       ctx.parentPageId,
       { children: [] },
@@ -229,7 +227,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_APP_006 - [Negative] Reject append request when Notion-Version header is omitted (400 missing_version)', async () => {
+  it('TC_BLK_APP_006 - [Negative] @P2 Reject append request when Notion-Version header is omitted (400 missing_version)', async () => {
     const res = await blocksAPI.appendChildren(
       ctx.parentPageId,
       { children: [] },
@@ -243,7 +241,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
   // ============================================================================
   // Negative & Boundary Identifier / Payload Scenarios
   // ============================================================================
-  it('TC_BLK_APP_008 - [Negative] Return 404 Not Found when appending children to non-existent block_id', async () => {
+  it('TC_BLK_APP_008 - [Negative] @P2 Return 404 Not Found when appending children to non-existent block_id', async () => {
     const res = await blocksAPI.appendChildren(UNASSIGNED_UUID, {
       children: [paragraphBlock('Ghost child')],
     });
@@ -252,7 +250,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 404, 'object_not_found');
   });
 
-  it('TC_BLK_APP_009 - [Negative] Reject append request when block_id is not a valid UUID (400 validation_error)', async () => {
+  it('TC_BLK_APP_009 - [Negative] @P2 Reject append request when block_id is not a valid UUID (400 validation_error)', async () => {
     const res = await blocksAPI.appendChildren('not-a-valid-uuid', {
       children: [paragraphBlock('Invalid UUID test')],
     });
@@ -261,7 +259,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_APP_016 - [Boundary] Reject append request with off-by-one 31-char hex block_id (400 validation_error)', async () => {
+  it('TC_BLK_APP_016 - [Boundary] @P3 Reject append request with off-by-one 31-char hex block_id (400 validation_error)', async () => {
     const res = await blocksAPI.appendChildren(HEX_31_CHAR, {
       children: [paragraphBlock('Off-by-one hex UUID test')],
     });
@@ -270,14 +268,14 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_APP_011 - [Negative] Reject malformed raw JSON body (400 invalid_json)', async () => {
+  it('TC_BLK_APP_011 - [Negative] @P2 Reject malformed raw JSON body (400 invalid_json)', async () => {
     const res = await blocksAPI.appendChildren(ctx.parentPageId, '{"children": [malformed_json');
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 400, 'invalid_json');
   });
 
-  it('TC_BLK_APP_012 - [Negative] Reject appending children to an already archived/trashed block (400 validation_error)', async () => {
+  it('TC_BLK_APP_012 - [Negative] @P2 Reject appending children to an already archived/trashed block (400 validation_error)', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [toggleBlock('Disposable Toggle To Archive')],
     });
@@ -303,7 +301,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
   // ============================================================================
   describe('Data-Driven Invalid & Boundary Append Payloads (blocks_dataset.json)', () => {
     for (const testCase of blocksDataset.invalidAppendPayloads) {
-      it(`${testCase.caseId} - [${testCase.category}] ${testCase.description}`, async () => {
+      it(`${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`, async () => {
         const res = await blocksAPI.appendChildren(
           ctx.parentPageId,
           testCase.payload as Record<string, unknown>
@@ -318,7 +316,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
   // ============================================================================
   // Content Length, Batch Size, Nesting Depth & Concurrency Boundaries
   // ============================================================================
-  it('TC_BLK_APP_013 - [Boundary] Reject children array exceeding 100-block batch limit (101 blocks -> 400)', async () => {
+  it('TC_BLK_APP_013 - [Boundary] @P3 Reject children array exceeding 100-block batch limit (101 blocks -> 400)', async () => {
     const tooManyBlocks = Array.from({ length: 101 }, (_, i) => paragraphBlock(`Item ${i + 1}`));
     expect(tooManyBlocks).toHaveLength(101);
 
@@ -330,7 +328,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_APP_014a - [Boundary] Accept exact 2000-char rich_text content boundary (200 OK)', async () => {
+  it('TC_BLK_APP_014a - [Boundary] @P3 Accept exact 2000-char rich_text content boundary (200 OK)', async () => {
     const exact2000 = 'x'.repeat(2000);
     expect(exact2000.length).toBe(2000);
 
@@ -347,7 +345,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     expect(created.paragraph.rich_text[0].text.content).toHaveLength(2000);
   });
 
-  it('TC_BLK_APP_014b - [Boundary] Reject paragraph rich_text content exceeding 2000-char limit (2001 chars -> 400)', async () => {
+  it('TC_BLK_APP_014b - [Boundary] @P3 Reject paragraph rich_text content exceeding 2000-char limit (2001 chars -> 400)', async () => {
     const oversizedContent = 'a'.repeat(2001);
     expect(oversizedContent.length).toBe(2001);
 
@@ -359,7 +357,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_APP_017 - [Boundary] Strictly assert 400 validation_error on 3-level nested block hierarchy', async () => {
+  it('TC_BLK_APP_017 - [Boundary] @P3 Strictly assert 400 validation_error on 3-level nested block hierarchy', async () => {
     const res = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [toggleBlock('Level 1', [toggleBlock('Level 2', [paragraphBlock('Level 3')])])],
     });
@@ -369,7 +367,7 @@ describe('Blocks API — PATCH /v1/blocks/:id/children (Append Block Children)',
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_APP_018 - [Boundary] Concurrent burst append asserts [200, 429] rate-limit contract', async () => {
+  it('TC_BLK_APP_018 - [Boundary] @P3 Concurrent burst append asserts [200, 429] rate-limit contract', async () => {
     const burstContainerId = await createIsolatedBlockContainer(
       ctx,
       blocksAPI,

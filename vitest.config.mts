@@ -16,25 +16,64 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
-    // Reports are written to reports/ at the root of the repository (ignored by git, published as CI artifacts)
-    //  - default -> console output
-    //  - html    -> interactive report in one self-contained file, reports/vitest-html/index.html
-    //               (Vitest 5 uses outputDir for this reporter, outputFile.html is ignored)
-    //  - junit   -> XML consumed by CI platforms (GitHub Actions / GitLab test summary)
-    reporters: [
-      'default',
-      ['html', { outputDir: './reports/vitest-html', singleFile: true }],
-      ['junit', { outputFile: './reports/junit/junit.xml' }],
+    // Two projects share one config, so there is a single source of truth for tags, reporters and coverage
+    //  - unit      -> core/**/__tests__ (no network, no Notion token needed)
+    //  - scenarios -> tests/scenarios (live Notion API, files run one after another, ~3 req/s limit)
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['core/**/__tests__/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'scenarios',
+          include: ['tests/scenarios/**/*.test.ts'],
+          environment: 'node',
+          fileParallelism: false,
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
     ],
 
-    // Code coverage of the framework core. Only meaningful for the unit tests (npm run test:unit:coverage),
+    // Reports are written to reports/ at the root of the repository (ignored by git, published as CI artifacts)
+    //  - default -> console output
+    //  - html    -> interactive report in one self-contained file, reports/html/index.html
+    //               (Vitest 5 uses outputDir for this reporter, outputFile.html is ignored)
+    //  - junit   -> XML consumed by CI platforms
+    //  - json    -> input of scripts/summarizeResults.ts (status by module and owner)
+    reporters: [
+      'default',
+      ['html', { outputDir: './reports/html', singleFile: true }],
+      ['junit', { outputFile: './reports/junit.xml' }],
+      ['json', { outputFile: './reports/test-results.json' }],
+    ],
+
+    // Code coverage of the framework core. Only meaningful for the unit project (npm run test:unit:coverage),
     // it does not measure how much of the Notion API is tested (see Lab 05, section 3.3)
     coverage: {
       provider: 'v8',
       include: ['core/**/*.ts'],
       exclude: ['core/**/__tests__/**'],
-      reportsDirectory: './reports/coverage',
-      reporter: ['text', 'html', 'json-summary'],
+      reportsDirectory: './coverage',
+      reporter: ['text', 'html', 'lcov', 'json-summary'],
+      // Quality gate per component, added as each one gets its unit tests
+      thresholds: {
+        'core/api/RequestManager.ts': {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
+        'core/utils/envConfig.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+        'core/utils/logger.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+        'core/utils/dataFactory.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+      },
     },
 
     tags: [
