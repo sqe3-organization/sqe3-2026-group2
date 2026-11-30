@@ -123,12 +123,115 @@ flowchart LR
 
 | Area | Happy Path | Negative | Boundary | Contract | E2E | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| Pages | | | | | | |
+| Pages | 22 | 47 | 6 | 0 (embedded) | 20 | 95 |
 | Blocks | | | | | | |
 | Databases & Search | 11 | 30 | 11 | 0 *(cross-cutting in 54)* | 2 | 54 |
 | Users & OAuth | 11 | 34 | 22 | 0 | 4 | 71 |
 | Data Sources, Comments & File Uploads | | | | | | |
 | **Total** | | | | | | |
+
+#### Kevin Uruchi Coarite - Pages
+
+The Pages module follows the same three level structure used by the whole framework. The **area** is the folder, the **endpoint** is the file and the **test type** is a Vitest tag that every test carries. Stateless cases and chained E2E flows live in their own files because they have a different setup. Stateless cases need no preconditions and E2E flows share state between steps.
+
+##### Folder Structure
+
+```text
+tests/
+├── hooks/pages/
+│   ├── pagesContext.ts          # Case context, soft checks (check / assertChecks), variables
+│   └── pagesHooks.ts            # Transport with retry, data builders, shared assertions
+└── scenarios/pages/
+    ├── pages.post.test.ts       # POST /v1/pages
+    ├── pages.get.test.ts        # GET /v1/pages/{page_id}
+    ├── pages.property.test.ts   # GET /v1/pages/{page_id}/properties/{property_id}
+    ├── pages.patch.test.ts      # PATCH /v1/pages/{page_id}
+    ├── pages.move.test.ts       # POST /v1/pages/{page_id}/move
+    ├── pages.stateless.test.ts  # ID and body validation without preconditions
+    └── pages.e2e.test.ts        # Chained workflows across the five endpoints
+```
+
+##### Files by Endpoint and Test Type
+
+| File | Endpoint | Happy Path | Negative | Boundary | E2E | Total |
+|---|---|---:|---:|---:|---:|---:|
+| `pages.post.test.ts` | `POST /v1/pages` | 4 | 8 | 2 | | 14 |
+| `pages.get.test.ts` | `GET /v1/pages/{page_id}` | 4 | 1 | 1 | | 6 |
+| `pages.property.test.ts` | `GET /v1/pages/{page_id}/properties/{property_id}` | 4 | 2 | 1 | | 7 |
+| `pages.patch.test.ts` | `PATCH /v1/pages/{page_id}` | 6 | 6 | | | 12 |
+| `pages.move.test.ts` | `POST /v1/pages/{page_id}/move` | 4 | 6 | | | 10 |
+| `pages.stateless.test.ts` | POST, GET, GET property and PATCH | | 24 | 2 | | 26 |
+| `pages.e2e.test.ts` | All five endpoints | | | | 20 | 20 |
+| **Total** | | **22** | **47** | **6** | **20** | **95** |
+
+Contract and schema validation is not a separate file in Pages. Every preconditioned test already validates the response against the Zod schema (`expectPageSchema`, `expectPropertyItemSchema`) and runs the shared contract checks of `commonChecks`, which cover the `Content-Type` header, the response time and the team header contract. A dedicated contract file would only repeat those requests.
+
+##### Tagging Mechanism
+
+The framework uses the native test tags of Vitest (available since version 4.1, the project runs 5.1). The tags are declared once in `vitest.config.mts` at the root of the repository, so a misspelled tag makes the run fail instead of silently skipping a test. Each Pages test has two tags and inherits a third one from its file.
+
+| Tag Group | Values | Where It Is Set |
+|---|---|---|
+| Area | `pages` (and `blocks`, `databases`, `search`, `users`, `oauth`, `dataSources`, `comments`, `fileUploads` for the rest of the team) | Root `describe` of each file |
+| Type | `happy-path`, `negative`, `boundary`, `contract`, `e2e` | Each test |
+| Priority | `p1`, `p2`, `p3` | Each test (explained in section 1.2) |
+
+```typescript
+// vitest.config.mts (extract)
+export default defineConfig({
+  test: {
+    tags: [
+      { name: 'pages', description: 'Pages module' },
+      { name: 'happy-path', description: 'Valid request and expected successful behavior' },
+      { name: 'negative', description: 'Invalid input, auth or state that the API must reject' },
+      { name: 'boundary', description: 'Limits and edge values (min, max, max + 1)' },
+      { name: 'e2e', description: 'Chained flows across several endpoints' },
+      { name: 'p1', description: 'Critical. Smoke suite' },
+      // ...
+    ],
+  },
+});
+
+// tests/scenarios/pages/pages.post.test.ts
+describe('Activity #6 — Suite 01: POST /v1/pages', { tags: ['pages'] }, () => {
+  it(
+    'TC_PAGES_001 - [Happy Path] Verify that a page can be created under a parent page',
+    { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS },
+    async () => { /* ... */ }
+  );
+
+  it(
+    'TC_PAGES_026 - [Negative] Verify that a property value that does not match the schema type is rejected',
+    { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS },
+    async () => { /* ... */ }
+  );
+});
+```
+
+The marker in the title (`[Happy Path]`, `[Negative]`, `[Boundary]`) is kept because it makes the console and HTML reports readable, while the tag is what the runner uses to filter. A subset by area and type is selected like this.
+
+```bash
+npx vitest run tests/scenarios/pages --tags-filter="pages && negative"   # 47 negative tests
+npx vitest run tests/scenarios/pages --tags-filter="boundary"            # 6 boundary tests
+npx vitest --list-tags                                                   # every tag with its description
+```
+
+##### Organization Diagram (Pages)
+
+```mermaid
+flowchart LR
+    S[tests/scenarios] --> P[pages]
+    P --> POST[pages.post]
+    P --> GET[pages.get]
+    P --> PROP[pages.property]
+    P --> PATCH[pages.patch]
+    P --> MOVE[pages.move]
+    P --> SL[pages.stateless]
+    P --> E2E[pages.e2e]
+    POST & GET & PROP & PATCH & MOVE --> T1["happy-path / negative / boundary"]
+    SL --> T2["negative / boundary"]
+    E2E --> T3["e2e"]
+```
 
 ---
 
@@ -172,7 +275,7 @@ For **Databases & Search**, execution suites are selected in Vitest via `--no-fi
 
 | Module | Smoke Test Cases | Owner |
 |---|---|---|
-| Pages | <!-- TODO: e.g. TC_PAGES_001, TC_PAGES_GET_001 --> | Kevin Uruchi |
+| Pages | `TC_PAGES_001`, `TC_PAGES_002`, `TC_PAGES_012`, `TC_PAGES_GET_001`, `TC_PAGES_PROP_001`, `TC_PAGES_PATCH_001`, `TC_PAGES_MOVE_001`, `TC_E2E_001` | Kevin Uruchi |
 | Blocks | <!-- TODO --> | Karen Cruz |
 | Databases & Search | `TC_DB_POST_001`, `TC_DB_GET_001`, `TC_DB_PATCH_001`, `TC_DB_PATCH_003`, `TC_DB_QUERY_001`, `TC_SEARCH_001` | Sebastián Pereyra |
 | Users & OAuth | `TC_USERS_ME_001`, `TC_USERS_GET_001`, `TC_USERS_LIST_001`, `TC_OAUTH_TOKEN_003`, `TC_OAUTH_REVOKE_001`, `TC_OAUTH_INTROSPECT_001` (6/6 passed in 3.49s via `--testNamePattern="\[Smoke\]"`) | Gabriel Guaman |
@@ -182,6 +285,73 @@ For **Databases & Search**, execution suites are selected in Vitest via `--no-fi
 
 <!-- ![Smoke Suite Execution](./caps/<member>/act1_smoke.png) -->
 <!-- ![Regression Suite Execution](./caps/<member>/act1_regression.png) -->
+
+#### Kevin Uruchi Coarite - Pages
+
+For Pages the **smoke** suite answers one question, which is whether each endpoint of the module works at all with a valid token. It runs in about one minute, so it can run on every push and every pull request. The **regression** suite runs every test of the module and checks that no previous behavior broke. It takes about nine and a half minutes against the real Notion API, so it runs before merging `week_N` into `main` or on a schedule. The priority of each test comes from the risk defined in the Lab 01 test plan, meaning how much of the module stops working if that case fails.
+
+##### Priority Criteria Applied to Pages
+
+| Priority | Criteria Used in Pages | Tests | Suite |
+|---|---|---:|---|
+| `p1` Critical | The main happy path of each endpoint, the basic authentication check and the core create and read E2E flow. If one of them fails, the module is unusable | 10 | Smoke + Regression |
+| `p2` High | The rest of the happy paths, schema and business rule validations, authentication variants, data integrity after trash, restore and move, not found responses and the remaining E2E flows | 63 | Regression |
+| `p3` Medium-Low | Boundary values (100/101 blocks, 2,000/2,001 characters, 25/26 relations, `page_size`) and malformed IDs or JSON bodies. They protect limits that rarely change | 22 | Regression |
+| **Total** | | **95** | |
+
+##### Test Cases by Priority
+
+| Priority | Test Cases |
+|---|---|
+| `p1` (smoke) | `TC_PAGES_001`, `TC_PAGES_002`, `TC_PAGES_012`, `TC_PAGES_GET_001`, `TC_PAGES_PROP_001`, `TC_PAGES_PATCH_001`, `TC_PAGES_MOVE_001`, `TC_E2E_001` (Step1 to Step3) |
+| `p2` | `TC_PAGES_004`, `007`, `013`, `015`, `019`, `022`, `026`, `027`, `028`, `032`, `048`. `TC_PAGES_GET_002`, `004`, `006`, `010`, `013`. `TC_PAGES_PROP_002`, `003`, `004`, `009`, `012`, `013`. `TC_PAGES_PATCH_002`, `003`, `004`, `009`, `013`, `016`, `017`, `020`, `021`, `024`, `025`, `033`, `034`. `TC_PAGES_MOVE_002`, `004`, `005`, `010`, `013`, `014`, `021`, `022`, `023`. `TC_E2E_002`, `003`, `004`, `006`, `011` |
+| `p3` | `TC_PAGES_017`, `021`, `034`, `036`, `044`. `TC_PAGES_GET_012`, `020`, `023`. `TC_PAGES_PATCH_019`. `TC_PAGES_PROP_026` |
+
+##### Smoke and Regression Candidates by Type
+
+| Type | `p1` | `p2` | `p3` | Total |
+|---|---:|---:|---:|---:|
+| Happy Path | 6 | 16 | | 22 |
+| Negative | 1 | 30 | 16 | 47 |
+| Boundary | | | 6 | 6 |
+| E2E | 3 | 17 | | 20 |
+| **Total** | **10** | **63** | **22** | **95** |
+
+##### Parameterized Execution
+
+The suite is chosen with the `--tags-filter` option, so the same files serve every execution moment. Running priority 1 executes only the 10 smoke tests, and running priority 1 and 2 adds the 63 high priority tests, which is the behavior requested for the future pipeline.
+
+```json
+{
+  "scripts": {
+    "test:pages": "vitest run tests/scenarios/pages --no-file-parallelism",
+    "test:pages:smoke": "vitest run tests/scenarios/pages --no-file-parallelism --tags-filter=p1",
+    "test:pages:p1p2": "vitest run tests/scenarios/pages --no-file-parallelism --tags-filter=\"p1 || p2\"",
+    "test:pages:regression": "vitest run tests/scenarios/pages --no-file-parallelism"
+  }
+}
+```
+
+```bash
+npm run test:pages:smoke                                   # p1, about 1 min
+npm run test:pages:p1p2                                    # p1 + p2, about 8 min
+npm run test:pages:regression                              # p1 + p2 + p3, about 9.5 min
+npm run test:pages -- --tags-filter="p1 && negative"       # any custom combination
+```
+
+The tests run with `--no-file-parallelism` because the Notion API allows about three requests per second per integration. Running the files in parallel produces `429 rate_limited` responses that slow down the run.
+
+| Suite | Command | When It Runs | Tests | Duration (run of 2026-11-29) |
+|---|---|---|---:|---|
+| Smoke | `npm run test:pages:smoke` | Every push and pull request to `week_N` | 10 | ~1 min |
+| Regression (high) | `npm run test:pages:p1p2` | Pull request to `main` | 73 | ~8 min |
+| Full regression | `npm run test:pages:regression` | Before merging to `main` and on a nightly schedule | 95 | ~9.5 min |
+
+**Execution evidence (Pages)**
+
+![Pages Smoke Suite Execution](./caps/kevin_uruchi/act1_smoke.png)
+
+![Pages Regression Suite Execution](./caps/kevin_uruchi/act1_regression.png)
 
 ---
 
@@ -230,6 +400,48 @@ npm run test:databases:report
 
 <!-- ![Test Execution Report](./caps/sebastian_pereyra/act2_report.png) -->
 
+#### Kevin Uruchi Coarite - Pages
+
+The console output of Vitest is useful while writing a test, but it disappears when the terminal closes and a pipeline cannot show it in a visual way. For that reason the framework now generates two report files on every run, and both are written to the `reports/` folder at the root of the repository. The folder is ignored by git because the reports are meant to be published as pipeline artifacts, not committed.
+
+| Reporter | Output | Purpose |
+|---|---|---|
+| `default` | Console | Quick feedback while developing |
+| `html` (`@vitest/ui`) | `reports/vitest-html/index.html` | Visual report with every file, suite and test, its status, duration, tags, the failed checks and the stack trace. It is a single self-contained file, so it opens with a double click or can be downloaded from the pipeline |
+| `junit` | `reports/junit/junit.xml` | Standard XML that GitHub Actions and GitLab read to show the test summary of a pipeline (Activity 5) |
+| `LogReporter` (Lab 04) | `reports/log-report.html` / `.json` | HTTP latency and log analysis, it complements the test report instead of replacing it |
+
+The configuration lives in `vitest.config.mts`, so every member of the team gets the same reports without extra flags.
+
+```typescript
+// vitest.config.mts
+export default defineConfig({
+  test: {
+    reporters: [
+      'default',
+      ['html', { outputDir: './reports/vitest-html', singleFile: true }],
+      ['junit', { outputFile: './reports/junit/junit.xml' }],
+    ],
+    // tags: [...] (section 1.1)
+  },
+});
+```
+
+While configuring it I found the same problem shown in class, where the HTML report was written to `.vitest/` instead of the chosen folder. In Vitest 5 the HTML reporter no longer reads `outputFile.html`. It expects the `outputDir` option, and `singleFile: true` embeds the results in the page so it does not need `npx vite preview` to open.
+
+```bash
+npm install                      # installs @vitest/ui, added as devDependency
+npm run test:report              # whole framework, every module of the team
+npm run test:pages               # only Pages (same reports, filtered content)
+npm run test:pages:smoke         # reports can also be generated for one suite
+```
+
+The HTML report shows the totals of passed, failed and skipped tests, the duration of each file and test, and the failed `check` of each case with its message. It can be filtered by file, by status and by tag, so writing `tag:negative` or `tag:p1` in its search box shows only those tests. This makes the tags of Activity 1 visible inside the report.
+
+**Execution evidence (Pages)**
+
+![Pages HTML Report](./caps/kevin_uruchi/act2_report.png)
+
 ---
 
 ### 2.2 Execution Status of the Automation Framework by Team
@@ -252,7 +464,7 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 | Module | Owner | Total | Passed | Failed | Skipped | Pass Rate | Duration |
 |---|---|---:|---:|---:|---:|---:|---|
-| Pages | Kevin Uruchi | | | | | | |
+| Pages | Kevin Uruchi | 95 | 95 | 0 | 0 | 100% | ~9.5 min |
 | Blocks | Karen Cruz | | | | | | |
 | Databases & Search | Sebastián Pereyra | 15 *(Lab 04 baseline)* / 54 *(Lab 05)* | <!-- TODO: live .env run --> | <!-- TODO: live .env run --> | <!-- TODO: live .env run --> | <!-- TODO --> | <!-- TODO --> |
 | Users & OAuth | Gabriel Guaman | 71 | 58 | 13 | 0 | 81.69% | 18.95s |
@@ -272,6 +484,39 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 | Users & OAuth | `TC_OAUTH_TOKEN_005`, `TC_OAUTH_REVOKE_004`, `TC_OAUTH_INTROSPECT_010` | Expected `400 missing_version` (received `400 invalid_request` on `/token`, `200 OK` on `/revoke` and `/introspect`) | Notion OAuth 2.0 endpoints (`/v1/oauth/*`) are version-header independent per RFC 6749/7009/7662 and do not enforce `Notion-Version`. | API change / outdated expectation |
 | Users & OAuth | `TC_OAUTH_REVOKE_007`, `TC_OAUTH_REVOKE_008`, `TC_OAUTH_INTROSPECT_008` | `expect(response.status).toBe(400)` (received `200`) | Per RFC 7009 §2.2 and RFC 7662 §2.2, Notion accepts empty/whitespace string `token` values with `200 OK` (and `active: false` on introspect), rejecting only missing or non-string `token` fields. | API change / outdated expectation |
 
+
+#### Kevin Uruchi Coarite - Pages
+
+The Pages module was executed on 2026-11-29 on a local machine (Vitest 5.1.1) against the real Notion API with `Notion-Version: 2025-09-03`, using `npm run test:pages`. Four runs were needed until the module reached a stable green state, and each run explains one decision of the maintenance.
+
+| Run | Time | Tests | Passed | Failed | Skipped | Duration | What Changed Before the Run |
+|---:|---|---:|---:|---:|---:|---|---|
+| 1 | Before the lab | ~228 | ~213 | 15 | 0 | Not recorded | Original suite from Lab 04 |
+| 2 | 21:48 | 95 | 88 | 5 | 2 | 10 min 00 s | Suite reduced to the important cases |
+| 3 | 22:02 | 95 | 93 | 0 | 2 | 9 min 21 s | SLA limit and E2E_011 fixed |
+| 4 | After 22:14 | 95 | 95 | 0 | 0 | ~9.5 min | `NOTION_UNSHARED_PAGE_ID` configured |
+
+##### Failure Analysis of Run 2
+
+| Failed Case | Failed Check | Root Cause | Category |
+|---|---|---|---|
+| `TC_E2E_004_Step3` | `[Restore] PATCH should return application/json within 2000 ms` (2365 ms) | The 2000 ms limit was copied from Postman. A `PATCH` with restore takes between 2 and 3.5 s in Notion | Outdated expectation |
+| `TC_E2E_006_Step4` | `Setting Count before the move ... within 2000 ms` (3383 ms) | Same latency limit | Outdated expectation |
+| `TC_PAGES_PATCH_009` | `Response time should be less than 2000ms` (2673 ms) | Same latency limit | Outdated expectation |
+| `TC_PAGES_PATCH_013` | `Response time should be less than 2000ms` (2420 ms) | Same latency limit | Outdated expectation |
+| `TC_E2E_011_Step2` | `Search should find exactly one page with that title` | `/v1/search` is eventually consistent. The new page was indexed after more than 20 s in one run and after 1.5 s in the next one | Flaky |
+
+In every one of these cases the data checks passed. The page was restored, moved and updated correctly, and only the time or the search index made the test fail. None of the failures was a defect of the Notion API, so no bug report was needed for Pages in this lab.
+
+##### Flaky Tests Found
+
+| Test | Evidence | Why It Is Flaky | Action |
+|---|---|---|---|
+| `TC_E2E_011_Step2` | Failed after 19.5 s in run 2, passed in 1.5 s in run 3 | Depends on the search index of Notion | The step now reads the children of the parent page, which is consistent at once |
+| Response time checks (`stepOk`, `commonChecks`) | `PATCH` requests took between 2.4 and 3.4 s in run 2 while other runs stayed under the limit | Network and Notion load | Limit raised to 5000 ms and made configurable |
+| Rate limit cases (`TC_PAGES_033`, `TC_PAGES_PATCH_035`, `TC_E2E_012`) | Run 1 | A burst of 30 requests does not always receive a `429` | Removed from the suite in the reduction of Activity 1 |
+| Parallel creates (`TC_E2E_015_Step3`) | Run 1 | Parallel writes under one parent are not always accepted | Removed from the suite |
+
 ---
 
 ### 2.3 Suggested Improvements Based on the Execution Status
@@ -287,6 +532,34 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 | `G2` | `usersHooks.ts` and `oauthHooks.ts` duplicate identical header/SLA assertions and throttling helpers, while all 6 scenario files repeat status + header + Zod validation boilerplate and emit sparse assertion messages on failures. | Consolidate shared header/SLA, throttling, placeholder detection, and typed `assertSchemaSuccessContract<T>` helpers in `usersHooks.ts` (reused by `oauthHooks.ts`) with response diagnostics (`status`, `durationMs`, body preview). | Users & OAuth | Medium | Gabriel Guaman |
 | `G3` | Baseline run produced 13 failures: 3 from unguarded `.env` placeholder OAuth credentials (`TC_OAUTH_TOKEN_001/002/014`) and 10 from contract drift against live Notion API `2025-09-03` and RFC 7009/7662 responses. | Sanitize placeholder OAuth secrets in `initializeOAuthContext` (`hasLive*` flags + Vitest `testCtx.skip(...)` guards for interactive grants) and align the 10 drifted scenarios and `users_oauth_dataset.json` with verified live contracts. | Users & OAuth | High | Gabriel Guaman |
 
+
+#### Kevin Uruchi Coarite - Pages
+
+| # | Finding | Suggested Improvement | Module(s) | Priority | Status |
+|---|---|---|---|---|---|
+| `K1` | The response time limit of 2000 ms was hard coded and caused 4 of the 5 failures | Read the limit from `PAGES_SLA_MS` with a default of 5000 ms | Pages | High | Implemented |
+| `K2` | `TC_E2E_011_Step2` depended on `/v1/search`, which is eventually consistent | Verify the created page through the block children of the parent | Pages | High | Implemented |
+| `K3` | A suite of ~228 tests was slow to run and had 15 failures caused by outdated expectations | Keep the important cases and classify them by priority so smoke runs in about 1 minute | Pages | High | Implemented (Activity 1) |
+| `K4` | There was no way to tell an expected failure from a new one | Tags `product-bug` and `documentation-bug` plus the bug ID in the title of the test, and a `flaky` tag that retries twice while the cause is investigated | All | Medium | Implemented in `vitest.config.mts` |
+| `K5` | ESLint reports 247 errors in the Pages files, mostly unused variables in the preconditions and assertions written as `expect(x).to.be.true` | Remove the unused variables and use `toBe(true)` so `npm run lint` can be a pipeline gate | Pages | Medium | Implemented (Activity 3) |
+| `K6` | Most of the duration is spent creating preconditions, because parent pages and databases are created again in every test | Create shared preconditions once per file in `beforeAll` and reuse them in read only tests | Pages | Medium | Discarded after analysis (section 3.1.1) |
+| `K7` | The reports were only visible in the console | HTML and JUnit reporters in `reports/` | All | High | Implemented (section 2.1) |
+
+When a test fails because of a real defect, it is not deleted or skipped. It keeps running with the tag of the bug type and the ID of the report, so the HTML report and `--tags-filter` show which failures are already known.
+
+```typescript
+it(
+  'TC_PAGES_XXX - [Negative] [BUG-PAGES-001] Verify that ...',
+  { tags: ['negative', 'p2', 'documentation-bug'], timeout: CASE_TIMEOUT_MS },
+  async () => { /* ... */ }
+);
+```
+
+```bash
+npx vitest run tests/scenarios/pages --tags-filter="!product-bug && !documentation-bug"   # only unexpected failures
+npx vitest run --tags-filter="product-bug || documentation-bug"                           # follow up of open bugs
+```
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -301,11 +574,54 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 ### 3.1 Refactoring and Implementation of the Suggested Improvements
 
-#### 3.1.1 Kevin Uruchi — Module: Pages
+#### 3.1.1 Kevin Uruchi Coarite - Pages
+
+The improvements K1 to K7 of section 2.3 were reviewed one by one. Six of them were implemented in the framework and one was discarded after analysing its impact.
 
 | Improvement (Section 2.3) | Before | After | Files Changed |
 |---|---|---|---|
-| <!-- TODO --> | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
+| `K1` Configurable response time limit | `PAGES_SLA_MS = 2000` hard coded, 4 functional tests failed only because of latency | `PAGES_SLA_MS = Number(process.env.PAGES_SLA_MS) \|\| 5000`, the limit can change per environment from `.env` or the pipeline | `tests/hooks/pages/pagesHooks.ts` |
+| `K2` Remove the dependency on search | `TC_E2E_011_Step2` polled `/v1/search` and failed when the index was slow | The step reads the block children of the parent page, which is consistent at once | `tests/scenarios/pages/pages.e2e.test.ts` |
+| `K3` Smaller suite with priorities | ~228 tests, 15 failures, every run executed everything | 95 executions (67 test cases) tagged by type and priority, smoke runs in about 1 minute | All files in `tests/scenarios/pages/`, `vitest.config.mts`, `package.json` |
+| `K4` Tracking of known defects | No way to separate an expected failure from a new one | Tags `product-bug`, `documentation-bug` and `flaky` (with `retry: 2`) declared in the config | `vitest.config.mts` |
+| `K5` Lint errors and warnings | `npm run lint` reported 247 errors and 146 warnings in Pages (718 errors before Activity 1) | 0 errors and 0 warnings. 176 unused reads of case variables and 15 unused imports were removed, 6 unused bindings kept only the call (`await basicRow(p)`), 49 Chai property assertions such as `expect(x).to.be.false` became `expect(x).toBe(false)`, 49 `console.error` calls became `Logger.error` and 97 `any` became `NotionJson`, a single documented alias for the dynamic JSON of Notion that the Zod schemas validate at runtime | 7 test files of Pages, `pagesHooks.ts`, `pagesContext.ts` |
+| `K6` Shared preconditions in `beforeAll` | Every test creates and trashes its own pages and databases | **Discarded.** With tags a run can contain any subset of tests, and a test that depends on data created for another one could fail when it runs alone. Independent preconditions keep every failure isolated and every case runnable by itself. The speed problem is already solved by the smoke suite | None |
+| `K7` HTML and JUnit reports | Only console output | `reports/vitest-html/index.html` (single file) and `reports/junit/junit.xml` | `vitest.config.mts`, `package.json` |
+
+The refactoring of K5 only removed code without effect. Calls with side effects such as `await basicRow(p)` were kept, `npx tsc --noEmit` still reports no errors and `vitest list` still lists the same 82 entries and the same 10 smoke tests.
+
+```typescript
+// Before (TC_PAGES_PATCH_001)
+const b = await basicRow(p);           // unused binding
+// ...
+const p = cv.get('parentPageId');      // unused reads
+const id = cv.get('pageId');
+expect(j.in_trash).to.be.false;        // no-unused-expressions
+} catch (err) {
+  console.error(err);                  // no-console
+}
+const j: any = res.data;               // no-explicit-any
+
+// After
+await basicRow(p);
+// ...
+expect(j.in_trash).toBe(false);
+} catch (err) {
+  Logger.error('[Pages] Precondition failed', String(err));
+}
+const j: NotionJson = res.data;
+
+// pagesContext.ts
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type NotionJson = any; // shape depends on the property type, validated by Zod
+```
+
+```bash
+npx eslint tests/scenarios/pages tests/hooks/pages
+# no output, 0 errors and 0 warnings in the Pages module
+```
+
+![Pages Lint After Refactoring](./caps/kevin_uruchi/act3_lint.png)
 
 #### 3.1.2 Karen Ivonne Cruz Alvarez — Module: Blocks
 
@@ -345,7 +661,12 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 | Module | Test Case | Maintenance Type | Change Applied | Result After Change |
 |---|---|---|---|---|
-| Pages | <!-- TODO: e.g. TC_PAGES_PATCH_035 --> | <!-- Corrective / Adaptive / Perfective / Preventive --> | <!-- TODO --> | <!-- Passed / Still failing --> |
+| Pages | `TC_PAGES_PATCH_009`, `TC_PAGES_PATCH_013`, `TC_E2E_004_Step3`, `TC_E2E_006_Step4` | Corrective | Response time limit raised from 2000 to 5000 ms and read from `PAGES_SLA_MS` | Passed |
+| Pages | `TC_E2E_011_Step2` | Corrective / Preventive | Verification through the children of the parent instead of the eventually consistent `/v1/search` | Passed |
+| Pages | `TC_PAGES_PROP_012`, `TC_PAGES_PATCH_021` (unshared page) | Corrective (environment) | `NOTION_UNSHARED_PAGE_ID` configured with a page not shared with the integration | Passed (were skipped) |
+| Pages | Rate limit and concurrency cases (`TC_PAGES_033`, `TC_PAGES_PATCH_035`, `TC_E2E_012`, `TC_E2E_015`, among others) | Preventive | Removed from the suite because their result depends on how Notion throttles each run | Removed |
+| Pages | All 67 test cases | Perfective | Duplicated cases removed, type and priority tags, 247 lint errors fixed | Passed |
+| Pages | Zod schemas (`pagesSchemas.ts`) | Adaptive (review) | Contract reviewed against the current documentation, no change needed for `2025-09-03` (see below) | No change |
 | Blocks | <!-- TODO --> | | | |
 | Databases & Search | `TC_DB_POST_001`–`009`, `TC_DB_GET_001`–`007`, `TC_DB_PATCH_001`–`010`, `TC_DB_QUERY_001`–`004`, `TC_DB_DD_001`–`015`, `TC_SEARCH_001`–`009` | **Corrective / Adaptive / Perfective / Preventive** | • **Corrective:** Fixed missing `NOTION_TEST_PAGE_ID` lookup via `resolveParentPageId()`; removed local `DatabaseObjectSchema` requiring legacy `properties`; verified actual sort order and values.<br>• **Adaptive:** Aligned `POST /databases` with `initial_data_source`, `POST /search` `TC_SEARCH_003` with `filter.value: 'data_source'` (`Notion-Version: 2025-09-03`), and added `encodeURIComponent()` in `DatabasesAPI`.<br>• **Perfective:** Added `databases.update.test.ts`, `databases.data-driven.test.ts` + CSV spec, data-integrity helpers, and `[Happy Path]`/`[Smoke]`/`[Regression]` tags.<br>• **Preventive:** Added 350 ms `throttleDatabasesRequest()` in `beforeEach` + `afterAll` cleanup, and polling retries in `TC_SEARCH_009`. | Pending live `.env` execution |
 | Users & OAuth | `TC_USERS_ME_006`, `TC_USERS_LIST_005–007`, `TC_OAUTH_TOKEN_005`, `TC_OAUTH_REVOKE_004/007/008`, `TC_OAUTH_INTROSPECT_008/010` | Adaptive | Aligned test assertions and `users_oauth_dataset.json` with live Notion API `2025-09-03` (`400 missing_version` on unsupported version, clamped numeric `page_size` returning `200 OK`, OAuth version-header independence) and RFC 7009/7662 empty-string handling. | Passed (10/10) |
@@ -358,6 +679,22 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 <!-- ![Tests After Maintenance](./caps/<member>/act3_maintenance.png) -->
 
+#### Kevin Uruchi Coarite - Pages
+
+The maintenance of Pages was mostly **corrective** and **preventive**. The failures found in Activity 2 came from expectations written for Postman and from cases whose result depended on the load of Notion, not from changes in the API. The table above lists each change and its result.
+
+##### Adaptive Review of the Contract
+
+The most frequent maintenance task in an API project is updating the schemas when a new deployment changes a response, and dates are where it happens most often. For that reason the Pages contract was reviewed against the current documentation.
+
+- `PageObjectSchema` uses `z.object`, which accepts extra fields. New optional fields added by Notion do not break the tests, while a removed or renamed field such as `in_trash`, `parent` or `url` does make them fail, which is the expected behavior of a contract test.
+- `created_time` and `last_edited_time` are validated with `new Date(s).toISOString() === s`. This is the most fragile check of the contract, because Notion returns `2026-11-30T01:49:00.000Z` today, and if a future version returned the date without milliseconds or with an offset every schema check of the module would fail at once. If that happens the fix is a single change in `IsoDate`.
+- The reference of `POST /v1/pages` now shows `2026-03-11` as the latest version, while the framework is pinned to `2025-09-03`. The pinned version keeps the suite stable, and the header already comes from `NOTION_VERSION` through `env('notionVersion')`, so the migration can be tested without code changes by running `NOTION_VERSION=2026-03-11 npm run test:pages`. The migration is left as a next step in section 3.3.3.
+
+**Execution evidence after maintenance (Pages)**
+
+![Pages Tests After Maintenance](./caps/kevin_uruchi/act3_maintenance.png)
+
 ---
 
 ### 3.3 Coverage Review of the Implemented and Executed Tests
@@ -368,7 +705,7 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 | Module | Endpoints in the API | Endpoints Automated | Coverage |
 |---|---:|---:|---:|
-| Pages | | | |
+| Pages | 8 (6 Pages + 2 Markdown) | 6 | 75% (100% of the Pages section) |
 | Blocks | | | |
 | Databases & Search | 4 *(+1 legacy `POST /databases/:id/query`)* | 5 *(4 active `2025-09-03` + 1 legacy)* | 100% |
 | Users & OAuth | 6 | 6 | 100% |
@@ -379,7 +716,7 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 
 | Module | Designed | Automated | Executed | Passed | Automation % | Pass % |
 |---|---:|---:|---:|---:|---:|---:|
-| Pages | | | | | | |
+| Pages | 200 | 67 | 67 (95 executions) | 67 | 33.5% | 100% |
 | Blocks | | | | | | |
 | Databases & Search | 99 *(84 Lab 01 + 15 CSV)* | 54 *(50 + 4 legacy query)* | <!-- TODO: live run --> | <!-- TODO: live run --> | 54.5% | <!-- TODO: live run --> |
 | Users & OAuth | 71 | 71 | 69 | 69 | 100% | 100% (69/69) |
@@ -393,7 +730,83 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 | Restricted capability (`403 restricted_resource`) and unshared database (`404` isolation) tests | Databases & Search | Add optional secondary token (`RESTRICTED_TOKEN`) and `NOTION_UNSHARED_DB_ID` checks with conditional skip when secrets are unset. |
 | Rate-limit burst (`429 rate_limited`) and full multi-page DB row queries | Databases & Search | Coordinate `POST /data_sources/:id/query` deprecation coverage vs. legacy `POST /databases/:id/query` and add an isolated burst test (`TC_DB_019` / `TC_SEARCH_016`). |
 | Live execution metrics in `2.2` and `3.3.2` | Databases & Search | Execute `npm run test:databases:report` with workspace `.env` credentials and record final pass/fail metrics and screenshots. |
+| Optional parameters of `POST` and `PATCH` not covered (`icon`, `cover`, `is_locked`, `template`, `position`, `notifications`) | Pages | Bring back one `p2` happy path for icon and cover and one for lock, then add `template` and `position` (Kevin Uruchi) |
+| Markdown page operations (`GET` and `PATCH` page as markdown) have no tests | Pages | Add a smoke and a functional case for each one (Kevin Uruchi) |
+| No boundary case for `PATCH` and `move` | Pages | Add one `p3` boundary case for each (2,000/2,001 characters in `PATCH`, empty destination ID in `move`) (Kevin Uruchi) |
+| The suite is pinned to `Notion-Version 2025-09-03` while the latest is `2026-03-11` | Pages | Run `NOTION_VERSION=2026-03-11 npm run test:pages`, update the schemas that fail and decide the migration with the team (Kevin Uruchi) |
 | Interactive single-use OAuth 2.0 browser consent `authorization_code` and live `refresh_token` exchange (`TC_OAUTH_TOKEN_001`, `TC_OAUTH_TOKEN_002`) cannot be minted headlessly in automated CI runs and therefore skip when only template credentials are present. | Users & OAuth | Provision a dedicated pre-authorized public OAuth sandbox integration with rotated refresh tokens in CI secrets, or schedule a manual release-gate workflow that accepts a short-lived interactive authorization code. |
+
+
+#### Kevin Uruchi Coarite - Pages
+
+Coverage here means how much of the **application** the tests exercise, not the code coverage of Vitest. The code coverage report only measures the lines of the framework that the unit tests of Activity 4 execute, and it says nothing about the Notion API. The coverage of Pages was calculated in three levels, from the widest to the most detailed.
+
+##### Level 1. Endpoint Coverage
+
+The public reference of Notion lists 6 operations in the Pages section (create, retrieve, retrieve a property item, move, update and trash) and 2 more page operations in the Markdown section (retrieve a page as markdown and update its content as markdown).
+
+| Scope | Operations Documented | Operations Automated | Coverage |
+|---|---:|---:|---:|
+| Pages section | 6 | 6 | 100% |
+| Pages + Markdown page operations | 8 | 6 | 75% |
+| Whole public API (without the Admin API) | 77 | 6 by Pages | 7.8% contributed by Pages |
+
+This number alone overstates the real coverage, because one test per endpoint does not mean the endpoint is tested. For that reason the next level checks the test types inside each operation.
+
+##### Level 2. Weighted Coverage by Test Type
+
+Each operation gets points for every test type that has at least one automated case. The types do not weigh the same. Smoke and functional cases are the flows a real user follows, negative cases represent mistakes that do happen, E2E flows are the most complete user journeys, and boundary cases are the least probable situations, so they weigh less.
+
+| Test Type | Weight |
+|---|---:|
+| Smoke (`p1`) | 20% |
+| Functional (happy path) | 25% |
+| Negative | 20% |
+| Boundary | 10% |
+| E2E | 25% |
+
+| Operation | Smoke | Functional | Negative | Boundary | E2E | Weighted Coverage |
+|---|:---:|:---:|:---:|:---:|:---:|---:|
+| Create a page (`POST /v1/pages`) | ✅ | ✅ | ✅ | ✅ | ✅ | 100% |
+| Retrieve a page (`GET /v1/pages/{id}`) | ✅ | ✅ | ✅ | ✅ | ✅ | 100% |
+| Retrieve a page property item | ✅ | ✅ | ✅ | ✅ | ✅ | 100% |
+| Update page (`PATCH /v1/pages/{id}`) | ✅ | ✅ | ✅ | ❌ | ✅ | 90% |
+| Trash a page (`PATCH` with `in_trash`) | ❌ | ✅ | ✅ | ❌ | ✅ | 70% |
+| Move a page (`POST /v1/pages/{id}/move`) | ✅ | ✅ | ✅ | ❌ | ✅ | 90% |
+| Retrieve a page as markdown | ❌ | ❌ | ❌ | ❌ | ❌ | 0% |
+| Update a page's content as markdown | ❌ | ❌ | ❌ | ❌ | ❌ | 0% |
+| **Pages section (6 operations)** | | | | | | **91.7%** |
+| **Pages + Markdown (8 operations)** | | | | | | **68.8%** |
+
+The boundary cases of `PATCH` (`TC_PAGES_PATCH_037` to `040`) and `move` (`TC_PAGES_MOVE_029` to `034`) were removed in the reduction of Activity 1 because `POST` already covers the same limits. That decision costs 10 points in each of these two operations.
+
+##### Level 3. Parameter Coverage
+
+Inside each operation the documentation lists optional parameters, and each one is a behavior that can break. A parameter counts as covered when at least one test sends it and checks its effect.
+
+| Operation | Parameters in the Reference | Covered | Not Covered | Coverage |
+|---|---|---|---|---:|
+| Create a page | 12 | `parent`, `properties`, `children` | `icon`, `cover`, `content`, `markdown`, `markdown_version`, `allow_async`, `template`, `position`, `notifications` | 25% |
+| Retrieve a page | 1 | `filter_properties` | | 100% |
+| Retrieve a property item | 2 | `page_size`, `start_cursor` | | 100% |
+| Update page | 10 | `properties`, `in_trash` | `icon`, `cover`, `is_locked`, `template`, `erase_content`, `notifications`, `filter_properties`, `is_archived` | 20% |
+| Move a page | 1 | `parent` (`page_id`, `data_source_id`, and `database_id` rejected) | | 100% |
+| **Total** | **26** | **9** | **17** | **34.6%** |
+
+This level shows the weakest area of the module. The suite covers the required parameters and the most used ones very well, but almost none of the optional parameters added to `POST` and `PATCH` in the latest versions of the API. The cases of icon, cover and lock (`TC_PAGES_006`, `TC_PAGES_PATCH_006`, `007` and `010`) existed in Lab 04 and were removed in the reduction, so they are the first candidates to come back.
+
+Combinations of optional parameters (for example `icon` and `cover` in the same request, or `template` with `erase_content`) are not counted. Following the idea of weights, a case that combines several optional fields is worth more than one that sends a single field, and that analysis is left for the next lab.
+
+##### Summary
+
+| Level | Pages Coverage |
+|---|---:|
+| Endpoints of the Pages section | 100% (6 of 6) |
+| Endpoints including Markdown | 75% (6 of 8) |
+| Weighted by test type (Pages section) | 91.7% |
+| Weighted by test type (with Markdown) | 68.8% |
+| Optional and required parameters | 34.6% (9 of 26) |
+| Designed cases automated (Lab 01) | 33.5% (67 of 200) |
 
 ---
 
@@ -412,8 +825,9 @@ Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-
 | Core Component | File | Unit Test File | Behaviors Covered | Owner |
 |---|---|---|---|---|
 | `RequestManager` | `core/api/RequestManager.ts` | `tests/unit/core/RequestManager.test.ts` | Singleton lifecycle & reset isolation, `clientCache` hit/miss reuse, `getDefaultClient()` config/headers/`validateStatus`, auth strategies (`bearer`, `basic` explicit/env/empty fallback, `none`), `omitNotionVersion`, custom & `null` `notionVersion`, `extraHeaders` merging, and request/response timing & `Logger.debug` interceptors (`_startTime`, `durationMs`) | Gabriel Guaman |
-| `EnvConfig` | `core/utils/envConfig.ts` | <!-- TODO --> | <!-- TODO: defaults, missing NOTION_TOKEN throws, single load --> | |
 | `Logger` | `core/utils/logger.ts` | `tests/unit/core/logger.test.ts` | Singleton initialization, default/`LOG_LEVEL`/`DEBUG` level resolution, default & custom `LOG_FILE_PATH`, dual synchronous multistreams, secret redaction paths (`[REDACTED]`), and `normalizeMeta` (`undefined`, object/primitive, `Error`) | Sebastián Pereyra |
+| `EnvConfig` | `core/utils/envConfig.ts` | `core/utils/__tests__/envConfig.test.ts` | `dotenv` loaded once, defaults, values from the environment, empty strings, integer timeout, invalid timeout rejected, missing token throws, Singleton and frozen values | Kevin Uruchi |
+| `Logger` | `core/utils/logger.ts` | <!-- TODO --> | <!-- TODO: levels, redaction --> | |
 | `LogReporter` | `core/utils/logReporter.ts` | <!-- TODO --> | <!-- TODO: NDJSON parsing, malformed lines, metrics --> | |
 | `SchemaValidator` | `core/utils/schemaValidator.ts` | <!-- TODO --> | <!-- TODO: validate / assertValid --> | |
 | `DataFactory` | `core/utils/dataFactory.ts` | <!-- TODO --> | <!-- TODO: formats, ranges, pick --> | |
@@ -508,14 +922,109 @@ npx tsc --noEmit
 | Component | Unit Tests | Passed | Failed | Line Coverage | Branch Coverage |
 |---|---:|---:|---:|---:|---:|
 | `RequestManager` | 18 | 18 | 0 | N/A (`@vitest/coverage-v8` not installed) | N/A (`@vitest/coverage-v8` not installed) |
-| `EnvConfig` | | | | | |
 | `Logger` | 8 | 8 | 0 | Pending (`@vitest/coverage-v8` not installed) | Pending (`@vitest/coverage-v8` not installed) |
+| `EnvConfig` | 18 | 18 | 0 | 100% | 100% |
+| `Logger` | | | | | |
 | `LogReporter` | | | | | |
 | `SchemaValidator` | | | | | |
 | `DataFactory` | | | | | |
 | **Total `core/`** | | | | | |
 
 <!-- ![Unit Tests Coverage](./caps/<member>/act4_unit_coverage.png) -->
+
+#### Kevin Uruchi Coarite - EnvConfig
+
+`EnvConfig` is the Singleton that loads the environment of the whole framework. `RequestManager` and `BlocksAPI` read the base URL, the `Notion-Version`, the token and the timeout from it, so an error in this class breaks every request of every module before any test reaches Notion. That makes it a good first target for unit tests, because its logic is small but every module depends on it.
+
+##### Prompt Used
+
+```text
+You are helping me write unit tests for the core of an API test automation framework
+(TypeScript, Vitest 5.1, Node, CommonJS package with "moduleResolution": "NodeNext").
+
+Component under test: core/utils/envConfig.ts (file attached). It is a Singleton that calls
+dotenv.config() when the module is imported and exposes EnvConfig.load() with four readonly
+fields (baseUrl, notionVersion, token, timeoutMs). It throws when NOTION_TOKEN is missing.
+
+Write the unit tests in core/utils/__tests__/envConfig.test.ts following these rules:
+1. Cover every behavior and every branch: defaults of each variable, values read from the
+   environment, empty strings, the conversion of TIMEOUT_MS to an integer, the error when
+   NOTION_TOKEN is missing or empty, and the Singleton (same instance, values frozen after the
+   first load, a failed load must not be cached).
+2. The tests must never read the real .env file nor call Notion. Mock "dotenv" with vi.mock
+   and set the variables only with vi.stubEnv / vi.unstubAllEnvs.
+3. The Singleton keeps state in a static field. Reset it between tests with vi.resetModules()
+   and a dynamic import, without changing the production code for testing purposes.
+4. Use the ID format UT_ENV_NNN in the test titles and the tag 'unit' on the root describe
+   ({ tags: ['unit'] }, Vitest native tags).
+5. If you find an input that the current code handles in an unsafe way, write the test with
+   the behavior it SHOULD have, tell me which test fails and propose the smallest fix.
+6. Give me the commands to run only these tests and to get the coverage of core/ with v8.
+```
+
+##### Generation and Validation Procedure
+
+1. **GenAI tool used.** Claude (Anthropic), working with access to the repository through the Claude desktop app, so it could read `envConfig.ts`, `RequestManager.ts` and the Vitest configuration before writing the tests.
+2. **Input provided.** `core/utils/envConfig.ts`, `core/api/RequestManager.ts` (to see how `EnvConfig` is consumed), `package.json`, `tsconfig.json`, `vitest.config.mts` and the prompt above.
+3. **Storage.** Inside the module, in `core/utils/__tests__/envConfig.test.ts`, following the `__tests__` convention recommended in class so unit tests stay separate from the API tests in `tests/scenarios/`.
+4. **Review and adjustments.** The generated file was reviewed case by case before keeping it.
+   - A test that only checked `typeof EnvConfig.load === 'function'` was removed because it did not verify any behavior.
+   - `tsc --noEmit` rejected the dynamic `import('../envConfig')` with error TS2835, because with `NodeNext` a dynamic import is resolved as ECMAScript and needs the extension. It was changed to `import('../envConfig.js')`, which Vitest maps to the `.ts` file.
+   - The first run gave **15 passed and 3 failed**. The three failures were `UT_ENV_009` with `TIMEOUT_MS` set to `"abc"`, `"-1"` and `"0"`. The current code accepted them and produced `NaN`, `-1` and `0`, and for Axios a timeout of `0` means no timeout at all, so a hanging request would block the whole run. This was a real defect of the framework, not of the test, so the fix went to the production code (below).
+5. **Mocking strategy.** `dotenv` is replaced with `vi.mock('dotenv', ...)` and a `vi.hoisted` spy, so the real `.env` with the team token is never read and the import side effect can be asserted. Every variable is set with `vi.stubEnv` in `beforeEach` and restored with `vi.unstubAllEnvs` in `afterEach`. Each test calls `vi.resetModules()` and imports the module again, which gives a fresh Singleton without adding a reset method to the production class.
+6. **Execution.**
+
+```bash
+npm install                    # installs @vitest/coverage-v8 (devDependency, same version as Vitest)
+npm run test:unit              # vitest run core          -> every unit test of core/
+npm run test:unit:coverage     # vitest run core --coverage -> reports/coverage/index.html
+npx vitest run core --tags-filter=unit
+```
+
+##### Defect Found and Fixed in `EnvConfig`
+
+```typescript
+// core/utils/envConfig.ts (added after the NOTION_TOKEN check)
+// Fail fast on a wrong timeout. parseInt('abc') is NaN, and 0 means "no timeout" for Axios,
+// so a hanging request would block the whole run instead of failing
+if (!Number.isInteger(this.timeoutMs) || this.timeoutMs <= 0) {
+  throw new Error(`TIMEOUT_MS must be a positive integer, received "${process.env.TIMEOUT_MS}"`);
+}
+```
+
+The default value of `15000` and every valid value keep working exactly as before, so the API tests of the team are not affected.
+
+##### Unit Tests of `EnvConfig`
+
+| ID | Behavior Verified | Group |
+|---|---|---|
+| `UT_ENV_001` | `dotenv.config()` is called once when the module is imported | Loading of `.env` |
+| `UT_ENV_002` | Later `load()` calls do not call `dotenv.config()` again | Loading of `.env` |
+| `UT_ENV_003` | Default base URL `https://api.notion.com/v1` | Defaults |
+| `UT_ENV_004` | Default `Notion-Version` `2025-09-03` | Defaults |
+| `UT_ENV_005` | Default timeout of `15000` ms | Defaults |
+| `UT_ENV_006` (x3) | An empty `NOTION_BASE_URL`, `NOTION_VERSION` or `TIMEOUT_MS` falls back to the default | Defaults |
+| `UT_ENV_007` | Every variable is read when all of them are set | Environment values |
+| `UT_ENV_008` | `TIMEOUT_MS` is converted to an integer (`"2500.9"` becomes `2500`) | Environment values |
+| `UT_ENV_009` (x3) | `"abc"`, `"-1"` and `"0"` are rejected with a clear error | Environment values |
+| `UT_ENV_010` | A missing `NOTION_TOKEN` throws | Required token |
+| `UT_ENV_011` | An empty `NOTION_TOKEN` throws | Required token |
+| `UT_ENV_012` | A failed load is not cached, a later `load()` works once the token exists | Required token |
+| `UT_ENV_013` | `load()` always returns the same instance | Singleton |
+| `UT_ENV_014` | The first values are kept even if the environment changes afterwards | Singleton |
+
+##### Results
+
+| Run | Tests | Passed | Failed | Lines | Branches | Functions |
+|---|---:|---:|---:|---:|---:|---:|
+| Before the fix | 18 | 15 | 3 | Not measured | Not measured | Not measured |
+| After the fix | 18 | 18 | 0 | **100%** | **100%** | **100%** |
+
+The coverage shown here is code coverage of `envConfig.ts` produced by the unit tests. It does not measure the Notion API, which is the coverage analysed in section 3.3.
+
+![EnvConfig Unit Tests](./caps/kevin_uruchi/act4_unit_envconfig.png)
+
+![EnvConfig Coverage](./caps/kevin_uruchi/act4_unit_coverage.png)
 
 ---
 
