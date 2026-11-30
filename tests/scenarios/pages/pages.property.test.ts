@@ -294,11 +294,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     assertChecks();
   });
 
-<<<<<<< HEAD
   it('TC_PAGES_PROP_009 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
-=======
-  it('TC_PAGES_PROP_009 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', async () => {
->>>>>>> 81db7a0 (test(pages): reduce Pages suite to core cases and fix stale expectations)
     const testCase = startCase('TC_PAGES_PROP_009', (req) => pagesAPI.getPageProperty(cv.get('pageId'), 'title', undefined, req.options), { options: { token: 'ntn_invalid_token_000' } });
 
     // PRECONDITIONS
@@ -406,11 +402,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     assertChecks();
   });
 
-<<<<<<< HEAD
   it('TC_PAGES_PROP_026 - [Boundary] Verify that has_more is false at exactly page_size items and true at page_size plus one', { tags: ['boundary', 'p3'], timeout: CASE_TIMEOUT_MS }, async () => {
-=======
-  it('TC_PAGES_PROP_026 - [Boundary] Verify that has_more is false at exactly page_size items and true at page_size plus one', async () => {
->>>>>>> 81db7a0 (test(pages): reduce Pages suite to core cases and fix stale expectations)
     const testCase = startCase('TC_PAGES_PROP_026', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), cv.get('qs'), req.options));
 
     // PRECONDITIONS
