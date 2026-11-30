@@ -921,16 +921,37 @@ npx tsc --noEmit
 
 | Component | Unit Tests | Passed | Failed | Line Coverage | Branch Coverage |
 |---|---:|---:|---:|---:|---:|
-| `RequestManager` | 18 | 18 | 0 | N/A (`@vitest/coverage-v8` not installed) | N/A (`@vitest/coverage-v8` not installed) |
-| `Logger` | 8 | 8 | 0 | Pending (`@vitest/coverage-v8` not installed) | Pending (`@vitest/coverage-v8` not installed) |
+| `RequestManager` | 18 | 18 | 0 | 100% | 100% |
+| `Logger` | 8 | 8 | 0 | 100% | 100% |
 | `EnvConfig` | 18 | 18 | 0 | 100% | 100% |
-| `Logger` | | | | | |
-| `LogReporter` | | | | | |
-| `SchemaValidator` | | | | | |
-| `DataFactory` | | | | | |
-| **Total `core/`** | | | | | |
+| `LogReporter` | 0 | | | 0% | 0% |
+| `SchemaValidator` | 0 | | | 0% | 0% |
+| `DataFactory` | 0 | | | 0% | 0% |
+| `assertions.ts` (not in scope) | 0 | | | 0% | 0% |
+| **Total `core/`** | **44** | **44** | **0** | **36.25%** | **34.71%** |
 
-<!-- ![Unit Tests Coverage](./caps/<member>/act4_unit_coverage.png) -->
+The coverage was measured on 2026-11-30 with `npm run test:unit:coverage` (Vitest 5.1.1 with `@vitest/coverage-v8`), after moving every unit test to the `__tests__` folder of its module so the same command runs the three suites together.
+
+```text
+---------------------|---------|----------|---------|---------|-------------------
+File                 | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
+---------------------|---------|----------|---------|---------|-------------------
+All files            |   36.11 |    34.71 |   44.44 |   36.25 |
+ api                 |     100 |      100 |     100 |     100 |
+  RequestManager.ts  |     100 |      100 |     100 |     100 |
+ utils               |   25.11 |    24.09 |   30.55 |   25.23 |
+  assertions.ts      |       0 |        0 |       0 |       0 | 5-262
+  dataFactory.ts     |       0 |        0 |       0 |       0 | 15-52
+  envConfig.ts       |     100 |      100 |     100 |     100 |
+  logReporter.ts     |       0 |        0 |       0 |       0 | 46-562
+  logger.ts          |     100 |      100 |     100 |     100 |
+  schemaValidator.ts |       0 |        0 |       0 |       0 | 6-18
+---------------------|---------|----------|---------|---------|-------------------
+```
+
+The three components that already have unit tests (`RequestManager`, `Logger` and `EnvConfig`) reach 100% of statements, branches, functions and lines. The total of `core/` stays at 36.25% of lines because `logReporter.ts`, `schemaValidator.ts` and `dataFactory.ts` have no unit tests yet, and they are pending in table 4.1.1. `assertions.ts` also counts in the total, although it imports `vitest` and the Notion schemas and works as a helper of the API tests rather than as core logic. Section 2.3 already suggests moving it to `tests/hooks/common/`, which would remove it from this measurement.
+
+![Unit Tests Coverage of core/](./caps/kevin_uruchi/act4_unit_coverage.png)
 
 #### Kevin Uruchi Coarite - EnvConfig
 
@@ -1132,4 +1153,4 @@ flowchart LR
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Sebastián Pereyra** | • Standardized tagging (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[E2E]`, `[Smoke]`, `[Regression]`), priority rules, and Vitest execution scripts for `Databases & Search` (`1.1`, `1.2`).<br>• Documented reporting configuration and module improvement findings (`2.1`, `2.2`, `2.3`).<br>• Documented formal specification (`databases_invalid_ids.spec.md`) and automated all 15 cases of `databases_invalid_ids.csv` in `databases.data-driven.test.ts`.<br>• Implemented `databases.update.test.ts` (`PATCH` + `in_trash` soft-delete/restore), `databasesSchemas.ts`, `CustomClientOptions`/`encodeURIComponent` support in `DatabasesAPI` & `SearchAPI`, and data-integrity assertions across all suites (`3.1.3`, `3.2`, `3.3`).<br>• Created offline GenAI unit tests for `core/utils/logger.ts` (`core/utils/__tests__/logger.test.ts`) (`4.1`). | • Activity #1 (`1.1.1`–`1.1.3`, `1.1.5`, `1.2.2`–`1.2.4`)<br>• Activity #2 (`2.1`–`2.3` — Databases & Search)<br>• Activity #3 (`3.1.3`, `3.2`, `3.3`)<br>• Activity #4 (`4.1` — `Logger`) | Offline unit tests (`logger.test.ts`), `tsc --noEmit`, ESLint, and Prettier verified; live Notion API runs (`2.2`, `3.2`, `3.3.2`) pending `.env` credentials. |
-| **Kevin Uruchi** | Reduced the Pages suite from ~228 to 95 executions (67 test cases) and fixed its stale expectations (configurable `PAGES_SLA_MS`, E2E_011 without `/v1/search`, `NOTION_UNSHARED_PAGE_ID`), going from 15 failures to `95/95` passed. Created `vitest.config.mts` with native Vitest tags for the whole team (area, type, `p1`/`p2`/`p3`, `product-bug`, `documentation-bug`, `flaky`, `unit`) and tagged every Pages test (10 smoke, 63 `p2`, 22 `p3`) with the scripts `test:pages:smoke`, `test:pages:p1p2` and `test:pages:regression`. Added the HTML (single file) and JUnit reporters in `reports/` and the v8 coverage config with `@vitest/ui` and `@vitest/coverage-v8`. Fixed 247 lint errors and 146 warnings in Pages (0 and 0 after the refactor). Calculated the Pages coverage in three levels (endpoints, weighted by test type and parameters) and reviewed the contract against Notion-Version `2026-03-11`. Wrote 18 unit tests for `EnvConfig` with GenAI (100% lines, branches and functions) and fixed the `TIMEOUT_MS` defect they found. | `1.1`, `1.1.5`, `1.2`, `1.2.4`, `2.1`, `2.2`, `2.2.2`, `2.3` (K1 to K7), `3.1.1`, `3.2`, `3.3`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`EnvConfig`) | Completed. Verified with Vitest (`95/95` Pages tests, `10/10` smoke, `18/18` unit tests), `npx tsc --noEmit` and ESLint (0 errors and 0 warnings in Pages). Screenshots `act3_lint.png`, `act3_maintenance.png` and `act4_unit_coverage.png` pending |
+| **Kevin Uruchi** | Reduced the Pages suite from ~228 to 95 executions (67 test cases) and fixed its stale expectations (configurable `PAGES_SLA_MS`, E2E_011 without `/v1/search`, `NOTION_UNSHARED_PAGE_ID`), going from 15 failures to `95/95` passed. Created `vitest.config.mts` with native Vitest tags for the whole team (area, type, `p1`/`p2`/`p3`, `product-bug`, `documentation-bug`, `flaky`, `unit`) and tagged every Pages test (10 smoke, 63 `p2`, 22 `p3`) with the scripts `test:pages:smoke`, `test:pages:p1p2` and `test:pages:regression`. Added the HTML (single file) and JUnit reporters in `reports/` and the v8 coverage config with `@vitest/ui` and `@vitest/coverage-v8`. Fixed 247 lint errors and 146 warnings in Pages (0 and 0 after the refactor). Calculated the Pages coverage in three levels (endpoints, weighted by test type and parameters) and reviewed the contract against Notion-Version `2026-03-11`. Wrote 18 unit tests for `EnvConfig` with GenAI (100% lines, branches and functions) and fixed the `TIMEOUT_MS` defect they found. | `1.1`, `1.1.5`, `1.2`, `1.2.4`, `2.1`, `2.2`, `2.2.2`, `2.3` (K1 to K7), `3.1.1`, `3.2`, `3.3`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`EnvConfig`) | Completed. Verified with Vitest (`95/95` Pages tests, `10/10` smoke, `18/18` unit tests), `npx tsc --noEmit` and ESLint (0 errors and 0 warnings in Pages). Screenshots `act3_lint.png` and `act3_maintenance.png` pending |
