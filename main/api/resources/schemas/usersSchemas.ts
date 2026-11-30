@@ -22,10 +22,12 @@ export const UserObjectSchema = z.object({
     .optional(),
   bot: z
     .object({
-      owner: z.object({
-        type: z.string(),
-        workspace: z.boolean().optional(),
-      }),
+      owner: z
+        .object({
+          type: z.string(),
+          workspace: z.boolean().optional(),
+        })
+        .optional(),
       workspace_name: z.string().nullable().optional(),
       workspace_id: z.string().optional(),
       workspace_limits: z

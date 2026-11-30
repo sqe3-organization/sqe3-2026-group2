@@ -5,6 +5,15 @@ import { Logger } from '../../../core/utils/logger';
 import { SchemaValidator } from '../../../core/utils/schemaValidator';
 import { OAuthAPI } from '../../../main/api/endpoints/oauthAPI';
 import { OAuthErrorSchema } from '../../../main/api/resources/schemas/oauthSchemas';
+import {
+  assertCommonHeadersAndSla,
+  assertSchemaSuccessContract,
+  formatResponseDiagnostics,
+  isPlaceholderSecret,
+  throttleUsersRequest,
+} from '../users/usersHooks';
+
+export { assertSchemaSuccessContract as assertOAuthSuccessContract };
 
 export interface OAuthTelemetryEntry {
   testName: string;
@@ -14,10 +23,14 @@ export interface OAuthTelemetryEntry {
 
 /**
  * Isolated per-suite Test Context for OAuth 2.0 scenarios.
- * Tracks dynamically issued/rotated tokens and guarantees isolated revocation in teardown.
+ * Tracks dynamically issued/rotated tokens, distinguishes live credentials from
+ * template `.env` placeholders, and guarantees isolated revocation in teardown.
  */
 export interface OAuthTestContext {
   clientCredentialsConfigured: boolean;
+  hasLiveAuthCode: boolean;
+  hasLiveRefreshToken: boolean;
+  hasLiveAccessToken: boolean;
   redirectUri: string;
   authCode: string;
   refreshToken: string;
@@ -33,6 +46,9 @@ export interface OAuthTestContext {
 export function createOAuthTestContext(): OAuthTestContext {
   return {
     clientCredentialsConfigured: false,
+    hasLiveAuthCode: false,
+    hasLiveRefreshToken: false,
+    hasLiveAccessToken: false,
     redirectUri: '',
     authCode: '',
     refreshToken: '',
@@ -48,30 +64,39 @@ export function createOAuthTestContext(): OAuthTestContext {
 
 /**
  * Rate-limit guard aligned with Notion API's ~3 requests/second threshold.
+ * Delegates to the shared Users/OAuth throttle primitive to avoid duplication.
  */
-export const throttleOAuthRequest = (ms = 350): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+export const throttleOAuthRequest = (ms = 350): Promise<void> => throttleUsersRequest(ms);
+
+function sanitizeOAuthEnvSecret(rawValue?: string): string {
+  return isPlaceholderSecret(rawValue) ? '' : (rawValue || '').trim();
+}
 
 /**
  * Precondition hook (beforeAll): hydrates OAuth runtime parameters from environment
- * configuration into the typed context without hardcoding secrets in test files.
+ * configuration into the typed context while filtering out `.env.example` placeholders
+ * so conditional skip guards and fallback flows behave deterministically.
  */
 export function initializeOAuthContext(context: OAuthTestContext): OAuthTestContext {
-  const clientId = process.env.OAUTH_CLIENT_ID || '';
-  const clientSecret = process.env.OAUTH_CLIENT_SECRET || '';
+  const clientId = sanitizeOAuthEnvSecret(process.env.OAUTH_CLIENT_ID);
+  const clientSecret = sanitizeOAuthEnvSecret(process.env.OAUTH_CLIENT_SECRET);
 
   context.clientCredentialsConfigured = Boolean(clientId && clientSecret);
   context.redirectUri =
     process.env.OAUTH_REDIRECT_URI || 'https://localhost:3000/auth/notion/callback';
-  context.authCode = process.env.OAUTH_AUTH_CODE || '';
-  context.refreshToken = process.env.OAUTH_REFRESH_TOKEN || '';
-  context.initialAccessToken = process.env.OAUTH_ACCESS_TOKEN || '';
+  context.authCode = sanitizeOAuthEnvSecret(process.env.OAUTH_AUTH_CODE);
+  context.refreshToken = sanitizeOAuthEnvSecret(process.env.OAUTH_REFRESH_TOKEN);
+  context.initialAccessToken = sanitizeOAuthEnvSecret(process.env.OAUTH_ACCESS_TOKEN);
+
+  context.hasLiveAuthCode = Boolean(context.authCode);
+  context.hasLiveRefreshToken = Boolean(context.refreshToken);
+  context.hasLiveAccessToken = Boolean(context.initialAccessToken);
 
   Logger.info('Initialized OAuthTestContext preconditions', {
     clientCredentialsConfigured: context.clientCredentialsConfigured,
-    hasAuthCode: Boolean(context.authCode),
-    hasRefreshToken: Boolean(context.refreshToken),
-    hasInitialAccessToken: Boolean(context.initialAccessToken),
+    hasLiveAuthCode: context.hasLiveAuthCode,
+    hasLiveRefreshToken: context.hasLiveRefreshToken,
+    hasLiveAccessToken: context.hasLiveAccessToken,
   });
 
   return context;
@@ -137,6 +162,9 @@ export async function teardownOAuthContext(
     executedRequests: context.telemetry.length,
   });
 
+  context.hasLiveAuthCode = false;
+  context.hasLiveRefreshToken = false;
+  context.hasLiveAccessToken = false;
   context.authCode = '';
   context.refreshToken = '';
   context.initialAccessToken = '';
@@ -150,39 +178,32 @@ export async function teardownOAuthContext(
 
 /**
  * Verifies common HTTP response headers, traceability identifier, and latency SLA.
+ * Delegates to the shared assertion primitive in usersHooks to eliminate duplication.
  */
-export function assertOAuthHeadersAndSla(
-  response: TimedAxiosResponse,
-  maxSlaMs = 5000
-): void {
-  const contentType = String(response.headers['content-type'] || '');
-  expect(contentType.toLowerCase()).toContain('application/json');
-
-  const traceHeader =
-    response.headers['x-notion-request-id'] ||
-    response.headers['x-request-id'] ||
-    response.headers['cf-ray'] ||
-    response.data?.request_id;
-  expect(Boolean(traceHeader)).toBe(true);
-
-  expect(typeof response.durationMs).toBe('number');
-  expect(response.durationMs).toBeLessThan(maxSlaMs);
+export function assertOAuthHeadersAndSla(response: TimedAxiosResponse, maxSlaMs = 5000): void {
+  assertCommonHeadersAndSla(response, maxSlaMs);
 }
 
 /**
  * Verifies OAuth 2.0 error responses (both RFC 6749 {"error"} and Notion gateway {"code"})
- * via the Core SchemaValidator.
+ * via the Core SchemaValidator with enriched status/payload failure diagnostics.
  */
 export function assertOAuthErrorContract(
   response: TimedAxiosResponse,
   expectedStatus: number,
   expectedErrors: string | string[]
 ): void {
-  expect(response.status).toBe(expectedStatus);
+  const allowed = Array.isArray(expectedErrors) ? expectedErrors : [expectedErrors];
+  expect(
+    response.status,
+    `Expected HTTP ${expectedStatus} (${allowed.join('|')}), received ${formatResponseDiagnostics(response)}`
+  ).toBe(expectedStatus);
   assertOAuthHeadersAndSla(response);
 
   const validated = SchemaValidator.assertValid(OAuthErrorSchema, response.data);
-  const allowed = Array.isArray(expectedErrors) ? expectedErrors : [expectedErrors];
   const actualErrorCode = 'error' in validated ? validated.error : validated.code;
-  expect(allowed).toContain(actualErrorCode);
+  expect(
+    allowed,
+    `Expected OAuth error in [${allowed.join(', ')}], received ${formatResponseDiagnostics(response)}`
+  ).toContain(actualErrorCode);
 }
