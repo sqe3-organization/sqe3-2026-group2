@@ -1,69 +1,182 @@
 // tests/scenarios/databases/databases.create.test.ts
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
-import { SchemaValidator } from '../../../core/utils/schemaValidator';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DataFactory } from '../../../core/utils/dataFactory';
-import { NotionErrorSchema } from '../../../main/api/resources/schemas/notionSchemas';
-import { archiveCreatedDatabases, createdDatabaseIds } from '../../hooks/databases/databasesHooks';
-import { z } from 'zod';
+import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
+import {
+  archiveCreatedDatabases,
+  assertDatabaseCommonHeadersAndSla,
+  assertDatabaseErrorContract,
+  assertDatabaseIntegrity,
+  createdDatabaseIds,
+  extractRichTextPlain,
+  normalizeUuid,
+  resolveParentPageId,
+  throttleDatabasesRequest,
+} from '../../hooks/databases/databasesHooks';
 
 const databasesAPI = new DatabasesAPI();
 
-// ── Minimal Zod schema for a Databases object ────────────────────────────────
-const DatabaseObjectSchema = z.object({
-  object: z.literal('database'),
-  id: z.string(),
-  title: z.array(z.any()),
-  properties: z.record(z.string(), z.any()),
-});
-
-// ── Parent page provided via .env (must exist in the connected workspace) ────
-const PARENT_PAGE_ID = process.env.NOTION_TEST_PAGE_ID ?? '';
-
 describe('Databases API — POST /databases', () => {
+  let parentPageId = '';
+
+  beforeAll(async () => {
+    parentPageId = await resolveParentPageId();
+  });
+
+  beforeEach(async () => {
+    await throttleDatabasesRequest();
+  });
+
   afterAll(async () => {
     await archiveCreatedDatabases();
   });
 
-  it('TC_DB_POST_001 - [Positive] Create a database with a title property returns 200', async () => {
+  it('TC_DB_POST_001 - [Happy Path] [Smoke] [P1] Create a database with a title and verify persistence via GET', async () => {
+    const expectedTitle = DataFactory.title('Test DB');
     const body = {
-      parent: { type: 'page_id', page_id: PARENT_PAGE_ID },
-      title: [{ type: 'text', text: { content: DataFactory.title('Test DB') } }],
-      properties: { Name: { title: {} } },
+      parent: { type: 'page_id', page_id: parentPageId },
+      title: [{ type: 'text', text: { content: expectedTitle } }],
+      initial_data_source: { properties: { Name: { title: {} } } },
+    };
+
+    const createRes = await databasesAPI.createDatabase(body);
+    expect(createRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(createRes);
+
+    const created = assertDatabaseIntegrity(createRes.data, {
+      parentPageId,
+      title: expectedTitle,
+      archived: false,
+      inTrash: false,
+    });
+
+    const createdId = String(created.id);
+    createdDatabaseIds.push(createdId);
+    expect(
+      Array.isArray(created.data_sources) && created.data_sources.length
+    ).toBeGreaterThanOrEqual(1);
+
+    await throttleDatabasesRequest();
+    const getRes = await databasesAPI.getDatabase(createdId);
+    expect(getRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(getRes);
+    assertDatabaseIntegrity(getRes.data, {
+      id: createdId,
+      parentPageId,
+      title: expectedTitle,
+      archived: false,
+      inTrash: false,
+    });
+  });
+
+  it('TC_DB_POST_002 - [Happy Path] [Regression] [P2] Create inline database with icon and cover preserving metadata integrity', async () => {
+    const expectedTitle = DataFactory.title('Inline Icon DB');
+    const coverUrl = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
+    const body = {
+      parent: { type: 'page_id', page_id: parentPageId },
+      title: [{ type: 'text', text: { content: expectedTitle } }],
+      initial_data_source: { properties: { Name: { title: {} } } },
+      is_inline: true,
+      icon: { type: 'emoji', emoji: '📊' },
+      cover: { type: 'external', external: { url: coverUrl } },
     };
 
     const response = await databasesAPI.createDatabase(body);
-
     expect(response.status).toBe(200);
-    expect(response.durationMs).toBeLessThan(10_000);
-    SchemaValidator.assertValid(DatabaseObjectSchema, response.data);
-    expect(response.data.object).toBe('database');
-    createdDatabaseIds.push(response.data.id);
+    assertDatabaseCommonHeadersAndSla(response);
+
+    const created = assertDatabaseIntegrity(response.data, {
+      parentPageId,
+      title: expectedTitle,
+      isInline: true,
+      archived: false,
+      inTrash: false,
+    });
+    createdDatabaseIds.push(String(created.id));
+
+    expect(created.icon).toMatchObject({ type: 'emoji', emoji: '📊' });
+    expect(created.cover).toMatchObject({
+      type: 'external',
+      external: { url: coverUrl },
+    });
   });
 
-  it('TC_DB_POST_002 - [Negative] Missing parent returns 400', async () => {
+  it('TC_DB_POST_003 - [Boundary] [Regression] [P3] Create untitled database with compact 32-char parent UUID', async () => {
+    const compactParentId = normalizeUuid(parentPageId);
     const body = {
-      title: [{ type: 'text', text: { content: 'No parent DB' } }],
-      properties: { Name: { title: {} } },
+      parent: { type: 'page_id', page_id: compactParentId },
+      title: [],
+      initial_data_source: { properties: { Name: { title: {} } } },
     };
 
-    const response = await databasesAPI.createDatabase(body as any);
+    const response = await databasesAPI.createDatabase(body);
+    expect(response.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(response);
 
-    expect(response.status).toBe(400);
-    SchemaValidator.assertValid(NotionErrorSchema, response.data);
-    expect(response.data.code).toBeTruthy();
+    const created = assertDatabaseIntegrity(response.data, {
+      parentPageId: compactParentId,
+      archived: false,
+      inTrash: false,
+    });
+    createdDatabaseIds.push(String(created.id));
+    expect(extractRichTextPlain(created.title)).toBe('');
   });
 
-  it('TC_DB_POST_003 - [Negative] Invalid parent ID returns 400', async () => {
-    const body = {
+  it('TC_DB_POST_004 - [Negative] [Regression] [P1] Reject creation without Authorization header (401 unauthorized)', async () => {
+    const response = await databasesAPI.createDatabase(
+      {
+        parent: { type: 'page_id', page_id: parentPageId },
+        initial_data_source: { properties: { Name: { title: {} } } },
+      },
+      { authType: 'none' }
+    );
+
+    assertDatabaseErrorContract(response, 401, 'unauthorized');
+  });
+
+  it('TC_DB_POST_005 - [Negative] [Regression] [P1] Reject creation without Notion-Version header (400 missing_version)', async () => {
+    const response = await databasesAPI.createDatabase(
+      {
+        parent: { type: 'page_id', page_id: parentPageId },
+        initial_data_source: { properties: { Name: { title: {} } } },
+      },
+      { omitNotionVersion: true }
+    );
+
+    assertDatabaseErrorContract(response, 400, 'missing_version');
+  });
+
+  it('TC_DB_POST_006 - [Negative] [Regression] [P1] Reject malformed JSON body (400 invalid_json)', async () => {
+    const response = await databasesAPI.createDatabase('{');
+    assertDatabaseErrorContract(response, 400, 'invalid_json');
+  });
+
+  it('TC_DB_POST_007 - [Negative] [Regression] [P1] Reject creation with missing parent (400 validation_error)', async () => {
+    const response = await databasesAPI.createDatabase({
+      title: [{ type: 'text', text: { content: 'No parent DB' } }],
+      initial_data_source: { properties: { Name: { title: {} } } },
+    });
+
+    assertDatabaseErrorContract(response, 400, 'validation_error');
+  });
+
+  it('TC_DB_POST_008 - [Negative] [Regression] [P1] Reject creation with invalid parent UUID (400 validation_error)', async () => {
+    const response = await databasesAPI.createDatabase({
       parent: { type: 'page_id', page_id: 'not-a-valid-uuid' },
       title: [{ type: 'text', text: { content: DataFactory.title('Bad Parent DB') } }],
-      properties: { Name: { title: {} } },
-    };
+      initial_data_source: { properties: { Name: { title: {} } } },
+    });
 
-    const response = await databasesAPI.createDatabase(body);
+    assertDatabaseErrorContract(response, 400, 'validation_error');
+  });
 
-    expect([400, 404]).toContain(response.status);
-    SchemaValidator.assertValid(NotionErrorSchema, response.data);
+  it('TC_DB_POST_009 - [Negative] [Regression] [P2] Return 404 object_not_found for nonexistent parent UUID', async () => {
+    const response = await databasesAPI.createDatabase({
+      parent: { type: 'page_id', page_id: '00000000-0000-0000-0000-000000000000' },
+      title: [{ type: 'text', text: { content: DataFactory.title('Missing Parent DB') } }],
+      initial_data_source: { properties: { Name: { title: {} } } },
+    });
+
+    assertDatabaseErrorContract(response, 404, 'object_not_found');
   });
 });
