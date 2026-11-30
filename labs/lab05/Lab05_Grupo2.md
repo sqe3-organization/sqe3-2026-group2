@@ -89,7 +89,7 @@ Every automated case is classified along two axes: the **application area** (the
 |---|---|---|---|
 | Pages | `POST /pages`, `GET /pages/{id}`, `GET /pages/{id}/properties/{id}`, `PATCH /pages/{id}`, `POST /pages/{id}/move` | Kevin Uruchi | `tests/scenarios/pages/` |
 | Blocks | `PATCH /blocks/{id}/children`, `GET /blocks/{id}`, `GET /blocks/{id}/children`, `PATCH /blocks/{id}`, `DELETE /blocks/{id}` | Karen Cruz | `tests/scenarios/blocks/` |
-| Databases & Search | `POST /databases`, `GET /databases/:id`, `PATCH /databases/:id`, `POST /databases/:id/query` *(legacy)*, `POST /search` | Sebastián Pereyra | `tests/scenarios/databases/`, `tests/scenarios/search/` |
+| Databases & Search | `POST /databases`, `GET /databases/:id`, `PATCH /databases/:id`, `POST /databases/:id/query` *(legacy name, resolved through `POST /data_sources/:id/query`)*, `POST /search` | Sebastián Pereyra | `tests/scenarios/databases/`, `tests/scenarios/search/` |
 | Users & OAuth | `GET /v1/users/me`, `GET /v1/users/{user_id}`, `GET /v1/users`, `POST /v1/oauth/token`, `POST /v1/oauth/revoke`, `POST /v1/oauth/introspect` | Gabriel Guaman | `tests/scenarios/users/`, `tests/scenarios/oauth/` |
 | Data Sources, Comments & File Uploads | <!-- TODO --> | Valentina Molina | `tests/scenarios/dataSources/`, `tests/scenarios/comments/`, `tests/scenarios/fileUploads/` |
 
@@ -799,6 +799,9 @@ Maintenance types applied: **corrective** (fix a defect), **adaptive** (follow a
 | Pages | Rate limit and concurrency cases (`TC_PAGES_033`, `TC_PAGES_PATCH_035`, `TC_E2E_012`, `TC_E2E_015`, among others) | Preventive | Removed from the suite because their result depends on how Notion throttles each run | Removed |
 | Pages | All 67 test cases | Perfective | Duplicated cases removed, type and priority tags, 247 lint errors fixed | Passed |
 | Pages | Zod schemas (`pagesSchemas.ts`) | Adaptive (review) | Contract reviewed against the current documentation, no change needed for `2025-09-03` (see below) | No change |
+| Pages | `TC_PAGES_PROP_001`, `TC_E2E_001_Step2`, `TC_E2E_001_Step3` (pipeline) | Corrective (environment) | The `NOTION_USER_ID` variable of GitHub held the placeholder `your_notion_user_id` and Notion answered `400 validation_error`. `userIds()` in `pagesHooks.ts` now uses the variable only when it is a Notion UUID and otherwise discovers the users with `GET /v1/users` | Passed |
+| Databases & Search | `TC_DB_QUERY_001` (pipeline) | Adaptive | `POST /v1/databases/:id/query` returns 400 with `Notion-Version 2025-09-03`. `DatabasesAPI.queryDatabase` keeps its signature but retrieves the database and queries its first data source with `POST /v1/data_sources/:id/query`. A missing or malformed database still returns the 404 / 400 of the `GET`, so `TC_DB_QUERY_003` and `004` keep their expectations. Change made by Kevin Uruchi Coarite while fixing the pipeline | Pending pipeline run |
+| All modules | Every scenario file (pipeline) | Preventive | Three Vitest configs were merged into one `vitest.config.mts` with `unit` and `scenarios` projects (section 3.1.1, `K8`) | Passed |
 | Blocks | `TC_BLK_APP_*`, `TC_BLK_CHL_*`, `TC_BLK_DEL_*`, `TC_BLK_UPD_*` (shared UUID constants) | Perfective | Removed duplicated constants, imported from `blocksConstants.ts` | Pending live run (behavior unchanged, imports only) |
 | Blocks | `TC_BLK_*` (all) | Preventive | Added `@smoke` / `@P1-P3` tags so a failing P1 is triaged first | Pending live run |
 | Blocks | `TC_BLK_APP_018` (burst) | Preventive | Tagged `@P3`, kept out of smoke; CI serialized to avoid 429 contention | Pending live run |
@@ -1352,7 +1355,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env: &notion-env
+    env:
       # Secrets
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
@@ -1406,7 +1409,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      <<: *notion-env
+      # Secrets
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      RESTRICTED_TOKEN: ${{ secrets.RESTRICTED_TOKEN }}
+      OAUTH_CLIENT_ID: ${{ secrets.OAUTH_CLIENT_ID }}
+      OAUTH_CLIENT_SECRET: ${{ secrets.OAUTH_CLIENT_SECRET }}
+      OAUTH_ACCESS_TOKEN: ${{ secrets.OAUTH_ACCESS_TOKEN }}
+      OAUTH_REFRESH_TOKEN: ${{ secrets.OAUTH_REFRESH_TOKEN }}
+      OAUTH_AUTH_CODE: ${{ secrets.OAUTH_AUTH_CODE }}
+      # Variables
+      NOTION_ROOT_PAGE_ID: ${{ vars.NOTION_ROOT_PAGE_ID }}
+      PARENT_PAGE_ID: ${{ vars.PARENT_PAGE_ID }}
+      NOTION_UNSHARED_PAGE_ID: ${{ vars.NOTION_UNSHARED_PAGE_ID }}
+      NOTION_PAGE_ID: ${{ vars.NOTION_PAGE_ID }}
+      NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
+      NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
+      OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
       SUITE: ${{ github.event.inputs.suite || 'regression' }}
     steps:
       - uses: actions/checkout@v4
@@ -1468,11 +1486,11 @@ jobs:
 | `OAUTH_ACCESS_TOKEN`, `OAUTH_REFRESH_TOKEN`, `OAUTH_AUTH_CODE` | Repository secrets | OAuth suites (interactive grants are skipped when they are placeholders) |
 | `NOTION_ROOT_PAGE_ID`, `PARENT_PAGE_ID` | Repository **variables**, read with `vars.X` | Pages, Blocks and Databases preconditions |
 | `NOTION_UNSHARED_PAGE_ID` | Repository variable | Pages (`TC_PAGES_PROP_012`, `TC_PAGES_PATCH_021`, skipped if empty) |
-| `NOTION_PAGE_ID`, `NOTION_DATABASE_ID`, `NOTION_USER_ID` | Repository variables | Blocks, Databases and Users suites |
+| `NOTION_PAGE_ID`, `NOTION_DATABASE_ID`, `NOTION_USER_ID` | Repository variables | Blocks, Databases and Users suites. `NOTION_USER_ID` is optional and must be a Notion user UUID. A placeholder such as `your_notion_user_id` is ignored by the Pages hooks, which then discover the users with `GET /v1/users` |
 | `NOTION_VERSION` (`2025-09-03`), `PAGES_SLA_MS` (`5000`), `OAUTH_REDIRECT_URI` | Repository variables, with a default in the workflow for the first two | All live-API jobs |
 | `NOTION_BASE_URL`, `LOG_LEVEL` | Plain `env:` in the workflow | All jobs |
 
-Every ID must belong to the same Notion workspace as the `NOTION_TOKEN` of the pipeline, because the integration only sees the pages shared with it.
+Every ID must belong to the same Notion workspace as the `NOTION_TOKEN` of the pipeline, because the integration only sees the pages shared with it. The workflow repeats the `env:` block in `smoke` and `regression` on purpose. A YAML anchor (`&notion-env` / `<<: *notion-env`) was tried first and GitHub Actions rejected the file with *A mapping was not expected*.
 
 Rules: `.env` is never committed (only `.env.example`); secrets are not exposed to pull requests from forks (the `smoke` job is skipped for them); the `Logger` redacts `Authorization`, `token`, `client_secret` and similar fields, so tokens do not leak into the uploaded `logs/` artifact. The six secrets must be created in the repository before the first live run; the workflow cannot create them.
 
@@ -1498,15 +1516,20 @@ Continuous testing means the suite runs without anyone launching it and a failur
 
 | Run # | Date | Trigger | Suite | Total | Passed | Failed | Skipped | Duration | Link / Evidence |
 |---:|---|---|---|---:|---:|---:|---:|---|---|
-| `1` | | | | | | | | | |
-| `2` | | | | | | | | | |
-| `3` | | | | | | | | | |
+| `1` | 2026-11-30 00:53 | Push to `feature/pages-week-5` | Smoke | 197 | 5 | 0 | 192 | 29.2 s | 7 suite files failed to load with *The Vitest config doesn't define any tags*. `vitest.config.ts` shadowed `vitest.config.mts` |
+| `2` | 2026-11-30 02:26 | Push | None | 0 | 0 | 0 | 0 | 0 s | *Invalid workflow file (Line 74, Col 10): A mapping was not expected*, caused by the YAML anchor |
+| `3` | 2026-11-30 02:29 | Push | Smoke (`@smoke\|[Smoke]`) | 27 executed (331 listed) | 23 | 4 | 304 | 112.8 s | 3 Pages failures from the `NOTION_USER_ID` placeholder, 1 Databases failure from the legacy query endpoint |
+| `4` | <!-- TODO --> | Push / `workflow_dispatch` | Smoke + Regression | | | | | | Run after the fixes of runs 1 to 3 |
 
 #### 5.3.2 Stability Analysis (Flaky Tests)
 
 | Test Case | Module | Run 1 | Run 2 | Run 3 | Cause | Action |
 |---|---|---|---|---|---|---|
-| <!-- TODO --> | | | | | | |
+| `TC_PAGES_PROP_001`, `TC_E2E_001_Step2/3` | Pages | Not loaded | Not run | Failed | Deterministic. Wrong value in a GitHub variable, not a flaky test | Placeholder ignored in `pagesHooks.ts`, variable to be corrected in GitHub |
+| `TC_DB_QUERY_001` | Databases & Search | Not loaded | Not run | Failed | Deterministic. Endpoint retired in `Notion-Version 2025-09-03` | Query through the data source in `DatabasesAPI` |
+| Every scenario file | All | Not loaded | Not run | Passed (config) | Deterministic. Configuration conflict after the merge | Single `vitest.config.mts` (`K8`) |
+
+No flaky behavior appeared in the pipeline runs so far. Every failure repeated in the same way until its cause was removed, which is the opposite of a flaky test. The only flaky case found in Lab 05 is `TC_E2E_011_Step2` in the local runs of section 2.2, already fixed.
 
 #### 5.3.3 Maintenance of the Results
 
@@ -1535,4 +1558,4 @@ Continuous testing means the suite runs without anyone launching it and a failur
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | Blocks module (5 endpoints, 61 static cases): tagging (`@smoke`, `@P1–P3`), shared constants, per-module report script; `DataFactory` unit tests and hardening; CI/CD pipeline (GitHub Actions: quality, smoke, regression, nightly cron, artifacts, issue on failure) | 1.1 (Blocks), 1.2, 2.1, 2.3, 3.1.2, 3.2, 3.3 (Blocks), 4.1 (DataFactory), 5.1, 5.2, 5.3 | Code and documentation done. Pending: live-run figures (2.2, 3.3.2) and the three consecutive pipeline runs (5.3), which need the real Notion secrets |
 | **Sebastián Pereyra** | • Standardized tagging (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[E2E]`, `[Smoke]`, `[Regression]`), priority rules, and Vitest execution scripts for `Databases & Search` (`1.1`, `1.2`).<br>• Documented reporting configuration and module improvement findings (`2.1`, `2.2`, `2.3`).<br>• Documented formal specification (`databases_invalid_ids.spec.md`) and automated all 15 cases of `databases_invalid_ids.csv` in `databases.data-driven.test.ts`.<br>• Implemented `databases.update.test.ts` (`PATCH` + `in_trash` soft-delete/restore), `databasesSchemas.ts`, `CustomClientOptions`/`encodeURIComponent` support in `DatabasesAPI` & `SearchAPI`, and data-integrity assertions across all suites (`3.1.3`, `3.2`, `3.3`).<br>• Created offline GenAI unit tests for `core/utils/logger.ts` (`core/utils/__tests__/logger.test.ts`) (`4.1`). | • Activity #1 (`1.1.1`–`1.1.3`, `1.1.5`, `1.2.2`–`1.2.4`)<br>• Activity #2 (`2.1`–`2.3` — Databases & Search)<br>• Activity #3 (`3.1.3`, `3.2`, `3.3`)<br>• Activity #4 (`4.1` — `Logger`) | Offline unit tests (`logger.test.ts`), `tsc --noEmit`, ESLint, and Prettier verified; live Notion API runs (`2.2`, `3.2`, `3.3.2`) pending `.env` credentials. |
-| **Kevin Uruchi** | Reduced the Pages suite from ~228 to 95 executions (67 test cases) and fixed its stale expectations (configurable `PAGES_SLA_MS`, E2E_011 without `/v1/search`, `NOTION_UNSHARED_PAGE_ID`), going from 15 failures to `95/95` passed. Created `vitest.config.mts` with native Vitest tags for the whole team (area, type, `p1`/`p2`/`p3`, `product-bug`, `documentation-bug`, `flaky`, `unit`) and tagged every Pages test (10 smoke, 63 `p2`, 22 `p3`) with the scripts `test:pages:smoke`, `test:pages:p1p2` and `test:pages:regression`. Added the HTML (single file) and JUnit reporters in `reports/` and the v8 coverage config with `@vitest/ui` and `@vitest/coverage-v8`. Fixed 247 lint errors and 146 warnings in Pages (0 and 0 after the refactor). Calculated the Pages coverage in three levels (endpoints, weighted by test type and parameters) and reviewed the contract against Notion-Version `2026-03-11`. Wrote 18 unit tests for `EnvConfig` with GenAI (100% lines, branches and functions) and fixed the `TIMEOUT_MS` defect they found. | `1.1`, `1.1.5`, `1.2`, `1.2.4`, `2.1`, `2.2`, `2.2.2`, `2.3` (K1 to K7), `3.1.1`, `3.2`, `3.3`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`EnvConfig`) | Completed. Verified with Vitest (`95/95` Pages tests, `10/10` smoke, `18/18` unit tests), `npx tsc --noEmit` and ESLint (0 errors and 0 warnings in Pages). Screenshots `act3_lint.png` and `act3_maintenance.png` pending |
+| **Kevin Uruchi** | Reduced the Pages suite from ~228 to 95 executions (67 test cases) and fixed its stale expectations (configurable `PAGES_SLA_MS`, E2E_011 without `/v1/search`, `NOTION_UNSHARED_PAGE_ID`), going from 15 failures to `95/95` passed. Created `vitest.config.mts` with native Vitest tags for the whole team (area, type, `p1`/`p2`/`p3`, `product-bug`, `documentation-bug`, `flaky`, `unit`) and tagged every Pages test (10 smoke, 63 `p2`, 22 `p3`) with the scripts `test:pages:smoke`, `test:pages:p1p2` and `test:pages:regression`. Added the HTML (single file) and JUnit reporters in `reports/` and the v8 coverage config with `@vitest/ui` and `@vitest/coverage-v8`. Fixed 247 lint errors and 146 warnings in Pages (0 and 0 after the refactor). Calculated the Pages coverage in three levels (endpoints, weighted by test type and parameters) and reviewed the contract against Notion-Version `2026-03-11`. Wrote 18 unit tests for `EnvConfig` with GenAI (100% lines, branches and functions) and fixed the `TIMEOUT_MS` defect they found. After merging the branches, unified the three Vitest configs into one `vitest.config.mts` with `unit` and `scenarios` projects, deduplicated `package.json`, moved every unit test to the `__tests__` folder of its module and fixed the CI (variables read with `vars.X`, all Notion and OAuth variables passed to the jobs, artifact paths, YAML anchor and nightly issue command), plus the `NOTION_USER_ID` placeholder in Pages and the data source query of `DatabasesAPI` found by the pipeline. | `1.1`, `1.1.5`, `1.2`, `1.2.4`, `2.1`, `2.2`, `2.2.2`, `2.3` (K1 to K7), `3.1.1`, `3.2`, `3.3`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`EnvConfig`), `5.1.3`, `5.1.4`, `5.3.1`, `5.3.2` | Completed. Verified with Vitest (`95/95` Pages tests, `10/10` smoke, `18/18` unit tests), `npx tsc --noEmit` and ESLint (0 errors and 0 warnings in Pages). Screenshots `act3_lint.png` and `act3_maintenance.png` pending |
