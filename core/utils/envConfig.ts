@@ -20,6 +20,14 @@ export class EnvConfig {
     if (!this.token) {
       throw new Error('NOTION_TOKEN is not defined in .env');
     }
+
+    // Fail fast on a wrong timeout. parseInt('abc') is NaN, and 0 means "no timeout" for Axios,
+    // so a hanging request would block the whole run instead of failing
+    if (!Number.isInteger(this.timeoutMs) || this.timeoutMs <= 0) {
+      throw new Error(
+        `TIMEOUT_MS must be a positive integer, received "${process.env.TIMEOUT_MS}"`
+      );
+    }
   }
 
   public static load(): EnvConfig {

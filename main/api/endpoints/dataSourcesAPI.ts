@@ -21,6 +21,9 @@ export class DataSourcesAPI {
   }
 
   async queryDataSource(dataSourceId: string, body: any): Promise<TimedAxiosResponse> {
-    return (await this.client.post(`/data_sources/${dataSourceId}/query`, body)) as TimedAxiosResponse;
+    return (await this.client.post(
+      `/data_sources/${dataSourceId}/query`,
+      body
+    )) as TimedAxiosResponse;
   }
 }

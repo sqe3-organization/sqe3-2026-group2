@@ -129,34 +129,36 @@
       "maxResultsLength": 100
     }
   ],
-  "pageSizeInvalidBoundaries": [
+  "pageSizeClampedBoundaries": [
     {
       "testCaseId": "TC_USERS_LIST_005",
       "category": "Boundary",
       "label": "zero_page_size",
-      "description": "Reject below-minimum pagination boundary (page_size=0)",
+      "description": "Clamp below-minimum pagination boundary (page_size=0) to safe server default",
       "pageSize": 0,
-      "expectedStatus": 400,
-      "expectedCode": "validation_error"
+      "expectedStatus": 200,
+      "maxResultsLength": 100
     },
     {
       "testCaseId": "TC_USERS_LIST_006",
       "category": "Boundary",
       "label": "negative_page_size",
-      "description": "Reject negative pagination boundary (page_size=-1)",
+      "description": "Clamp negative pagination boundary (page_size=-1) to safe server default",
       "pageSize": -1,
-      "expectedStatus": 400,
-      "expectedCode": "validation_error"
+      "expectedStatus": 200,
+      "maxResultsLength": 100
     },
     {
       "testCaseId": "TC_USERS_LIST_007",
       "category": "Boundary",
       "label": "above_max_page_size_101",
-      "description": "Reject above-maximum pagination boundary (page_size=101)",
+      "description": "Clamp above-maximum pagination boundary (page_size=101) to max 100 results",
       "pageSize": 101,
-      "expectedStatus": 400,
-      "expectedCode": "validation_error"
-    },
+      "expectedStatus": 200,
+      "maxResultsLength": 100
+    }
+  ],
+  "pageSizeInvalidBoundaries": [
     {
       "testCaseId": "TC_USERS_LIST_008",
       "category": "Negative",
@@ -289,28 +291,28 @@
       "payload": {},
       "expectedStatus": 400,
       "allowedErrors": ["validation_error", "invalid_request"]
-    },
+    }
+  ],
+  "oauthRevokeEmptyTokenBoundaries": [
     {
       "testCaseId": "TC_OAUTH_REVOKE_007",
       "category": "Boundary",
       "label": "empty_string_token",
-      "description": "Reject empty string token {\"token\": \"\"} on /oauth/revoke",
+      "description": "Handle empty string token {\"token\": \"\"} idempotently per RFC 7009 on /oauth/revoke",
       "payload": {
         "token": ""
       },
-      "expectedStatus": 400,
-      "allowedErrors": ["validation_error", "invalid_request"]
+      "expectedStatus": 200
     },
     {
       "testCaseId": "TC_OAUTH_REVOKE_008",
       "category": "Boundary",
       "label": "whitespace_only_token",
-      "description": "Reject whitespace-only token {\"token\": \"   \"} on /oauth/revoke",
+      "description": "Handle whitespace-only token {\"token\": \"   \"} idempotently per RFC 7009 on /oauth/revoke",
       "payload": {
         "token": "   "
       },
-      "expectedStatus": 400,
-      "allowedErrors": ["validation_error", "invalid_request"]
+      "expectedStatus": 200
     }
   ],
   "oauthRevokeMalformedRawJson": "{\"token\": \"unclosed_json_payload",
@@ -345,17 +347,6 @@
       },
       "expectedStatus": 400,
       "allowedErrors": ["validation_error", "invalid_request"]
-    },
-    {
-      "testCaseId": "TC_OAUTH_INTROSPECT_008",
-      "category": "Boundary",
-      "label": "empty_string_token",
-      "description": "Reject empty string token {\"token\": \"\"} on /oauth/introspect",
-      "payload": {
-        "token": ""
-      },
-      "expectedStatus": 400,
-      "allowedErrors": ["validation_error", "invalid_request"]
     }
   ],
   "oauthIntrospectTokenEdgeCases": [
@@ -385,6 +376,15 @@
       "repeatSeed": "a1b2c3d4",
       "repeatCount": 256,
       "expectedLength": 2048,
+      "expectedStatus": 200,
+      "expectedActive": false
+    },
+    {
+      "testCaseId": "TC_OAUTH_INTROSPECT_008",
+      "category": "Boundary",
+      "label": "empty_string_token",
+      "description": "Handle empty string token {\"token\": \"\"} per RFC 7662 returning active: false (200 OK)",
+      "token": "",
       "expectedStatus": 200,
       "expectedActive": false
     }

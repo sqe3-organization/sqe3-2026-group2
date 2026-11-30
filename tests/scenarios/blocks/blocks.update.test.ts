@@ -13,6 +13,7 @@ import {
   BlockObject,
   BlockObjectSchema,
 } from '../../../main/api/resources/schemas/blocksSchemas';
+import { UNASSIGNED_UUID, HEX_31_CHAR } from '../../hooks/blocks/blocksConstants';
 import {
   cleanupBlocksContext,
   createBlocksTestContext,
@@ -35,9 +36,6 @@ interface TodoBlockResponse extends BlockObject {
     checked: boolean;
   };
 }
-
-const UNASSIGNED_UUID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
-const HEX_31_CHAR = 'f47ac10b58cc4372a5670e02b2c3d47';
 
 describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
   const blocksAPI = new BlocksAPI();
@@ -63,7 +61,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
   // ============================================================================
   // Happy Path & Data Integrity Update Scenarios
   // ============================================================================
-  it('TC_BLK_UPD_001 - [Happy Path] Update paragraph text content and verify persistence via follow-up GET (200 OK)', async () => {
+  it('TC_BLK_UPD_001 - [Happy Path] @smoke @P1 Update paragraph text content and verify persistence via follow-up GET (200 OK)', async () => {
     const updatedText = `Updated Paragraph Content - ${DataFactory.text(8)}`;
     const res = await blocksAPI.updateBlock(ctx.activeBlockId, {
       paragraph: { rich_text: richText(updatedText) },
@@ -89,7 +87,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     expect(persisted.paragraph.rich_text[0].text.content).toBe(updatedText);
   });
 
-  it('TC_BLK_UPD_002 - [Happy Path] Toggle to_do checked state (true/false) and verify persistence (200 OK)', async () => {
+  it('TC_BLK_UPD_002 - [Happy Path] @P2 Toggle to_do checked state (true/false) and verify persistence (200 OK)', async () => {
     const resTrue = await blocksAPI.updateBlock(ctx.todoBlockId, {
       to_do: { checked: true },
     });
@@ -117,7 +115,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     expect(uncheckedTodo.to_do.checked).toBe(false);
   });
 
-  it('TC_BLK_UPD_003 - [Boundary] Archive (in_trash: true) and unarchive (in_trash: false) a pre-created block via PATCH (200 OK)', async () => {
+  it('TC_BLK_UPD_003 - [Boundary] @P3 Archive (in_trash: true) and unarchive (in_trash: false) a pre-created block via PATCH (200 OK)', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [paragraphBlock('Block for Archive/Unarchive cycle')],
     });
@@ -143,7 +141,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     expect(restored.archived).toBe(false);
   });
 
-  it('TC_BLK_UPD_012 - [Boundary] Update paragraph with exact 2000-char string (200 OK) and reject 2001-char overflow (400)', async () => {
+  it('TC_BLK_UPD_012 - [Boundary] @P3 Update paragraph with exact 2000-char string (200 OK) and reject 2001-char overflow (400)', async () => {
     const exact2000 = 'u'.repeat(2000);
     const resOk = await blocksAPI.updateBlock(ctx.activeBlockId, {
       paragraph: { rich_text: richText(exact2000) },
@@ -170,7 +168,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
   // ============================================================================
   // Negative Auth & Header Validation Scenarios
   // ============================================================================
-  it('TC_BLK_UPD_004a - [Negative] Reject update with invalid Bearer token (401 unauthorized)', async () => {
+  it('TC_BLK_UPD_004a - [Negative] @P1 Reject update with invalid Bearer token (401 unauthorized)', async () => {
     const res = await blocksAPI.updateBlock(
       UNASSIGNED_UUID,
       { paragraph: { rich_text: [] } },
@@ -181,7 +179,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_UPD_004b - [Negative] Reject update without Authorization header (401 unauthorized)', async () => {
+  it('TC_BLK_UPD_004b - [Negative] @P1 Reject update without Authorization header (401 unauthorized)', async () => {
     const res = await blocksAPI.updateBlock(
       UNASSIGNED_UUID,
       { paragraph: { rich_text: [] } },
@@ -192,7 +190,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_UPD_005 - [Negative] Reject update when Notion-Version header is omitted (400 missing_version)', async () => {
+  it('TC_BLK_UPD_005 - [Negative] @P2 Reject update when Notion-Version header is omitted (400 missing_version)', async () => {
     const res = await blocksAPI.updateBlock(
       UNASSIGNED_UUID,
       { paragraph: { rich_text: [] } },
@@ -206,7 +204,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
   // ============================================================================
   // Negative Identifier & Malformed JSON Scenarios
   // ============================================================================
-  it('TC_BLK_UPD_007 - [Negative] Return 404 Not Found for non-existent UUID', async () => {
+  it('TC_BLK_UPD_007 - [Negative] @P2 Return 404 Not Found for non-existent UUID', async () => {
     const res = await blocksAPI.updateBlock(UNASSIGNED_UUID, {
       paragraph: { rich_text: richText('Updated') },
     });
@@ -215,7 +213,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     assertNotionErrorContract(res, 404, 'object_not_found');
   });
 
-  it('TC_BLK_UPD_008 - [Negative] Reject update with syntactically invalid UUID (400 validation_error)', async () => {
+  it('TC_BLK_UPD_008 - [Negative] @P2 Reject update with syntactically invalid UUID (400 validation_error)', async () => {
     const res = await blocksAPI.updateBlock('not-a-valid-uuid', {
       paragraph: { rich_text: richText('Updated') },
     });
@@ -224,7 +222,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_UPD_014 - [Boundary] Reject update with off-by-one 31-char hex UUID (400 validation_error)', async () => {
+  it('TC_BLK_UPD_014 - [Boundary] @P3 Reject update with off-by-one 31-char hex UUID (400 validation_error)', async () => {
     const res = await blocksAPI.updateBlock(HEX_31_CHAR, {
       paragraph: { rich_text: richText('Updated') },
     });
@@ -233,7 +231,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_UPD_010 - [Negative] Reject update with malformed raw JSON body (400 invalid_json)', async () => {
+  it('TC_BLK_UPD_010 - [Negative] @P2 Reject update with malformed raw JSON body (400 invalid_json)', async () => {
     const res = await blocksAPI.updateBlock(ctx.parentPageId, '{"paragraph": broken_json');
     ctx.lastResponse = res;
 
@@ -245,7 +243,7 @@ describe('Blocks API — PATCH /v1/blocks/:id (Update a Block)', () => {
   // ============================================================================
   describe('Data-Driven Invalid Update Payloads (blocks_dataset.json)', () => {
     for (const testCase of blocksDataset.invalidUpdatePayloads) {
-      it(`${testCase.caseId} - [${testCase.category}] ${testCase.description}`, async () => {
+      it(`${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`, async () => {
         const targetId = testCase.targetBlock === 'to_do' ? ctx.todoBlockId : ctx.activeBlockId;
         const res = await blocksAPI.updateBlock(
           targetId,

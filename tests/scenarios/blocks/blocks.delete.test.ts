@@ -12,6 +12,7 @@ import {
   BlockObjectSchema,
   UUIDv4Regex,
 } from '../../../main/api/resources/schemas/blocksSchemas';
+import { UNASSIGNED_UUID, NIL_UUID, HEX_31_CHAR } from '../../hooks/blocks/blocksConstants';
 import {
   cleanupBlocksContext,
   createBlocksTestContext,
@@ -29,10 +30,6 @@ interface ParagraphBlockResponse extends BlockObject {
     rich_text: Array<{ text: { content: string } }>;
   };
 }
-
-const UNASSIGNED_UUID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
-const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-const HEX_31_CHAR = 'f47ac10b58cc4372a5670e02b2c3d47';
 
 describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', () => {
   const blocksAPI = new BlocksAPI();
@@ -58,7 +55,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
   // ============================================================================
   // Happy Path & Cascade Deletion Scenarios
   // ============================================================================
-  it('TC_BLK_DEL_001 - [Happy Path] Soft-delete a pre-created block via DELETE /v1/blocks/:id (200 OK, in_trash: true)', async () => {
+  it('TC_BLK_DEL_001 - [Happy Path] @smoke @P1 Soft-delete a pre-created block via DELETE /v1/blocks/:id (200 OK, in_trash: true)', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [paragraphBlock('Disposable block for TC_BLK_DEL_001')],
     });
@@ -79,7 +76,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
     expect(deleted.archived).toBe(true);
   });
 
-  it('TC_BLK_DEL_002 - [Happy Path] Verify deleted block no longer appears in parent children list (200 OK)', async () => {
+  it('TC_BLK_DEL_002 - [Happy Path] @P2 Verify deleted block no longer appears in parent children list (200 OK)', async () => {
     const containerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_DEL_002');
     await throttleBlocksRequest();
 
@@ -105,7 +102,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
     expect(remainingIds).not.toContain(deleteId);
   });
 
-  it('TC_BLK_DEL_003 - [Happy Path] Delete parent toggle block with nested children and query GET /children', async () => {
+  it('TC_BLK_DEL_003 - [Happy Path] @P2 Delete parent toggle block with nested children and query GET /children', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [toggleBlock('Parent Toggle To Delete', [paragraphBlock('Nested Child Block')])],
     });
@@ -131,7 +128,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
   // ============================================================================
   // Negative Auth, Header & Identifier Validation Scenarios
   // ============================================================================
-  it('TC_BLK_DEL_004a - [Negative] Reject delete with invalid Bearer token (401 unauthorized)', async () => {
+  it('TC_BLK_DEL_004a - [Negative] @P1 Reject delete with invalid Bearer token (401 unauthorized)', async () => {
     const res = await blocksAPI.deleteBlock(UNASSIGNED_UUID, {
       authType: 'bearer',
       bearerToken: 'ntn_forged_delete_token_004',
@@ -141,35 +138,35 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_DEL_004b - [Negative] Reject delete without Authorization header (401 unauthorized)', async () => {
+  it('TC_BLK_DEL_004b - [Negative] @P1 Reject delete without Authorization header (401 unauthorized)', async () => {
     const res = await blocksAPI.deleteBlock(UNASSIGNED_UUID, { authType: 'none' });
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_DEL_005 - [Negative] Reject delete when Notion-Version header is omitted (400 missing_version)', async () => {
+  it('TC_BLK_DEL_005 - [Negative] @P2 Reject delete when Notion-Version header is omitted (400 missing_version)', async () => {
     const res = await blocksAPI.deleteBlock(UNASSIGNED_UUID, { omitNotionVersion: true });
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 400, 'missing_version');
   });
 
-  it('TC_BLK_DEL_007 - [Negative] Return 404 Not Found for non-existent UUID', async () => {
+  it('TC_BLK_DEL_007 - [Negative] @P2 Return 404 Not Found for non-existent UUID', async () => {
     const res = await blocksAPI.deleteBlock(UNASSIGNED_UUID);
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 404, 'object_not_found');
   });
 
-  it('TC_BLK_DEL_008 - [Negative] Reject delete with syntactically invalid UUID (400 validation_error)', async () => {
+  it('TC_BLK_DEL_008 - [Negative] @P2 Reject delete with syntactically invalid UUID (400 validation_error)', async () => {
     const res = await blocksAPI.deleteBlock('not-a-valid-uuid');
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_DEL_009 - [Boundary] Reject content update on an already-deleted block (400 validation_error)', async () => {
+  it('TC_BLK_DEL_009 - [Boundary] @P3 Reject content update on an already-deleted block (400 validation_error)', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [paragraphBlock('Block for already-deleted check')],
     });
@@ -190,14 +187,14 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
     assertNotionErrorContract(res, 400, 'validation_error');
   });
 
-  it('TC_BLK_DEL_010a - [Boundary] Return 404 Not Found for all-zero nil UUID', async () => {
+  it('TC_BLK_DEL_010a - [Boundary] @P3 Return 404 Not Found for all-zero nil UUID', async () => {
     const res = await blocksAPI.deleteBlock(NIL_UUID);
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 404, 'object_not_found');
   });
 
-  it('TC_BLK_DEL_010b - [Boundary] Reject delete with off-by-one 31-char hex UUID (400 validation_error)', async () => {
+  it('TC_BLK_DEL_010b - [Boundary] @P3 Reject delete with off-by-one 31-char hex UUID (400 validation_error)', async () => {
     const res = await blocksAPI.deleteBlock(HEX_31_CHAR);
     ctx.lastResponse = res;
 
@@ -207,7 +204,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
   // ============================================================================
   // Chained E2E Block Lifecycle Workflows (Preserved from Lab 03 Activity #6)
   // ============================================================================
-  it('TC_BLK_DEL_012 - [E2E] Full block lifecycle: Append -> List -> Retrieve -> Update -> Delete -> Verify in_trash (E2E Flow 1)', async () => {
+  it('TC_BLK_DEL_012 - [E2E] @P1 Full block lifecycle: Append -> List -> Retrieve -> Update -> Delete -> Verify in_trash (E2E Flow 1)', async () => {
     const initialText = 'E2E Step 1 Initial Paragraph Text';
     const updatedText = 'E2E Step 4 Updated Paragraph Text';
     const e2eContainerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_DEL_012');
@@ -279,7 +276,7 @@ describe('Blocks API — DELETE /v1/blocks/:id (Delete Block & Lifecycle E2E)', 
     expect(finalBlock.archived).toBe(true);
   });
 
-  it('TC_BLK_DEL_013 - [E2E] Ordered insertion & trash restore: Insert B after A, delete B, restore B, assert [A, B, C] order (E2E Flow 3)', async () => {
+  it('TC_BLK_DEL_013 - [E2E] @P2 Ordered insertion & trash restore: Insert B after A, delete B, restore B, assert [A, B, C] order (E2E Flow 3)', async () => {
     const orderContainerId = await createIsolatedBlockContainer(ctx, blocksAPI, 'TC_BLK_DEL_013');
 
     // Step 1: Append A and C

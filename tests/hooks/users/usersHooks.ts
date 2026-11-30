@@ -1,5 +1,6 @@
 // tests/hooks/users/usersHooks.ts
 import { expect } from 'vitest';
+import { z } from 'zod';
 import { TimedAxiosResponse } from '../../../core/api/RequestManager';
 import { EnvConfig } from '../../../core/utils/envConfig';
 import { Logger } from '../../../core/utils/logger';
@@ -11,6 +12,27 @@ import {
   UserObjectSchema,
   PaginatedUsersListSchema,
 } from '../../../main/api/resources/schemas/usersSchemas';
+
+const PLACEHOLDER_ENV_PATTERN = /(YOUR_|sample_|placeholder)/i;
+
+/**
+ * Detects unset, blank, or `.env.example` template placeholder secret values so
+ * precondition hooks never treat template strings as live credentials.
+ */
+export function isPlaceholderSecret(value?: string): boolean {
+  const trimmed = (value || '').trim();
+  return trimmed.length === 0 || PLACEHOLDER_ENV_PATTERN.test(trimmed);
+}
+
+/**
+ * Formats a concise diagnostic summary of an unexpected HTTP response for assertion messages.
+ */
+export function formatResponseDiagnostics(response: TimedAxiosResponse): string {
+  const serializedBody = JSON.stringify(response.data ?? null);
+  const bodyPreview =
+    serializedBody.length > 240 ? `${serializedBody.slice(0, 240)}...` : serializedBody;
+  return `status=${response.status}, durationMs=${response.durationMs}, body=${bodyPreview}`;
+}
 
 export interface UsersTelemetryEntry {
   testName: string;
@@ -64,11 +86,15 @@ export async function seedUsersContext(
   usersApi: UsersAPI,
   context: UsersTestContext
 ): Promise<UsersTestContext> {
+  let meUser: UserObject | null = null;
   const meRes = await usersApi.getMe();
   if (meRes.status === 200) {
     const validatedMe = SchemaValidator.validate(UserObjectSchema, meRes.data);
     if (validatedMe.success && validatedMe.data) {
+      meUser = validatedMe.data;
       context.botUserId = validatedMe.data.id;
+    } else if (typeof meRes.data?.id === 'string' && meRes.data.id.length > 0) {
+      context.botUserId = meRes.data.id;
     }
   }
 
@@ -77,17 +103,30 @@ export async function seedUsersContext(
   const listRes = await usersApi.listUsers({ page_size: 100 });
   if (listRes.status === 200) {
     const validatedList = SchemaValidator.validate(PaginatedUsersListSchema, listRes.data);
-    if (validatedList.success && validatedList.data && validatedList.data.results.length > 0) {
-      const results: UserObject[] = validatedList.data.results;
-      const person = results.find((u) => u.type === 'person') ?? results[0];
-      const bot = results.find((u) => u.type === 'bot') ?? results[0];
+    const results: Array<Partial<UserObject>> =
+      validatedList.success && validatedList.data
+        ? validatedList.data.results
+        : Array.isArray(listRes.data?.results)
+          ? listRes.data.results
+          : [];
 
-      context.targetUserId = person.id;
-      context.targetUserType = person.type;
-      context.targetUserName = person.name ?? null;
-      context.compactUserId = person.id.replace(/-/g, '');
+    if (results.length > 0) {
+      const target =
+        results.find((u) => u.type === 'person' && typeof u.id === 'string' && u.id.length > 0) ??
+        results.find((u) => typeof u.id === 'string' && u.id.length > 0);
+      const bot =
+        results.find((u) => u.type === 'bot' && typeof u.id === 'string' && u.id.length > 0) ??
+        target;
 
-      if (!context.botUserId && bot) {
+      if (target?.id) {
+        context.targetUserId = target.id;
+        context.targetUserType =
+          target.type === 'person' || target.type === 'bot' ? target.type : '';
+        context.targetUserName = target.name ?? null;
+        context.compactUserId = target.id.replace(/-/g, '');
+      }
+
+      if (!context.botUserId && bot?.id) {
         context.botUserId = bot.id;
       }
     }
@@ -102,6 +141,24 @@ export async function seedUsersContext(
       context.firstPageUserId = validatedPage1.data.results[0].id;
       context.nextCursor = validatedPage1.data.next_cursor;
       context.hasMoreUsers = validatedPage1.data.has_more;
+    } else if (Array.isArray(page1Res.data?.results) && page1Res.data.results.length > 0) {
+      const first = page1Res.data.results[0];
+      if (typeof first?.id === 'string' && first.id.length > 0) {
+        context.firstPageUserId = first.id;
+      }
+      context.nextCursor =
+        typeof page1Res.data.next_cursor === 'string' ? page1Res.data.next_cursor : null;
+      context.hasMoreUsers = Boolean(page1Res.data.has_more);
+    }
+  }
+
+  if (!context.targetUserId) {
+    const fallbackId = context.firstPageUserId || context.botUserId;
+    if (fallbackId) {
+      context.targetUserId = fallbackId;
+      context.targetUserType = fallbackId === context.botUserId ? (meUser?.type ?? 'bot') : '';
+      context.targetUserName = fallbackId === context.botUserId ? (meUser?.name ?? null) : null;
+      context.compactUserId = fallbackId.replace(/-/g, '');
     }
   }
 
@@ -160,14 +217,14 @@ export function cleanupUsersContext(context: UsersTestContext): void {
 
 /**
  * Resolves an active OAuth access token from environment configuration, falling back
- * to the workspace internal integration token when no public OAuth token is provisioned.
+ * to the workspace internal integration token when no live public OAuth token is provisioned.
  */
 export function getEffectiveOAuthOrBearerToken(): string {
   const rawOAuthToken = process.env.OAUTH_ACCESS_TOKEN || '';
-  if (!rawOAuthToken || rawOAuthToken.includes('YOUR_')) {
+  if (isPlaceholderSecret(rawOAuthToken)) {
     return EnvConfig.load().token;
   }
-  return rawOAuthToken;
+  return rawOAuthToken.trim();
 }
 
 /**
@@ -180,38 +237,70 @@ export function getRestrictedIntegrationToken(): string {
 /**
  * Verifies common HTTP response headers, traceability identifier, and latency SLA.
  */
-export function assertCommonHeadersAndSla(
-  response: TimedAxiosResponse,
-  maxSlaMs = 5000
-): void {
+export function assertCommonHeadersAndSla(response: TimedAxiosResponse, maxSlaMs = 5000): void {
   const contentType = String(response.headers['content-type'] || '');
-  expect(contentType.toLowerCase()).toContain('application/json');
+  expect(
+    contentType.toLowerCase(),
+    `Expected JSON content-type (${formatResponseDiagnostics(response)})`
+  ).toContain('application/json');
 
   const traceHeader =
     response.headers['x-notion-request-id'] ||
     response.headers['x-request-id'] ||
     response.headers['cf-ray'] ||
     response.data?.request_id;
-  expect(Boolean(traceHeader)).toBe(true);
+  expect(
+    Boolean(traceHeader),
+    `Expected traceability header or request_id (${formatResponseDiagnostics(response)})`
+  ).toBe(true);
 
   expect(typeof response.durationMs).toBe('number');
-  expect(response.durationMs).toBeLessThan(maxSlaMs);
+  expect(
+    response.durationMs,
+    `Expected response latency < ${maxSlaMs}ms (${formatResponseDiagnostics(response)})`
+  ).toBeLessThan(maxSlaMs);
 }
 
 /**
- * Verifies standard Notion API error responses using the Core SchemaValidator.
+ * Reusable typed success contract assertion consolidating HTTP status, common headers/SLA,
+ * and Zod schema validation across Users and OAuth suites.
+ */
+export function assertSchemaSuccessContract<T>(
+  response: TimedAxiosResponse,
+  schema: z.ZodType<T>,
+  expectedStatus = 200,
+  maxSlaMs = 5000
+): T {
+  expect(
+    response.status,
+    `Expected HTTP ${expectedStatus} (${formatResponseDiagnostics(response)})`
+  ).toBe(expectedStatus);
+  assertCommonHeadersAndSla(response, maxSlaMs);
+
+  return SchemaValidator.assertValid(schema, response.data);
+}
+
+/**
+ * Verifies standard Notion API error responses using the Core SchemaValidator
+ * with enriched status/payload diagnostics on assertion failure.
  */
 export function assertNotionErrorContract(
   response: TimedAxiosResponse,
   expectedStatus: number,
   expectedCode: string
 ): void {
-  expect(response.status).toBe(expectedStatus);
+  expect(
+    response.status,
+    `Expected HTTP ${expectedStatus} (${expectedCode}), received ${formatResponseDiagnostics(response)}`
+  ).toBe(expectedStatus);
   assertCommonHeadersAndSla(response);
 
   const validated = SchemaValidator.assertValid(NotionErrorSchema, response.data);
   expect(validated.object).toBe('error');
   expect(validated.status).toBe(expectedStatus);
-  expect(validated.code).toBe(expectedCode);
+  expect(
+    validated.code,
+    `Expected Notion error code "${expectedCode}", received ${formatResponseDiagnostics(response)}`
+  ).toBe(expectedCode);
   expect(validated.message.length).toBeGreaterThan(0);
 }

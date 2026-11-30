@@ -57,7 +57,8 @@ const RESPONSE_PATTERN = /^Response:\s+(\d{3})\s+\((\d+(?:\.\d+)?)ms\)$/i;
 
 function mapPinoLevel(level: unknown): { numeric: number; severity: LogSeverity } {
   const num = typeof level === 'number' ? level : 30;
-  const severity = LEVEL_MAP[num] ?? (num >= 50 ? 'ERROR' : num >= 40 ? 'WARN' : num >= 30 ? 'INFO' : 'DEBUG');
+  const severity =
+    LEVEL_MAP[num] ?? (num >= 50 ? 'ERROR' : num >= 40 ? 'WARN' : num >= 30 ? 'INFO' : 'DEBUG');
   return { numeric: num, severity };
 }
 
@@ -106,10 +107,18 @@ function extractHttpDetails(
 
   if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
     const record = meta as Record<string, unknown>;
-    if (durationMs === null && typeof record.durationMs === 'number' && Number.isFinite(record.durationMs)) {
+    if (
+      durationMs === null &&
+      typeof record.durationMs === 'number' &&
+      Number.isFinite(record.durationMs)
+    ) {
       durationMs = record.durationMs;
     }
-    if (httpStatus === null && typeof record.status === 'number' && Number.isFinite(record.status)) {
+    if (
+      httpStatus === null &&
+      typeof record.status === 'number' &&
+      Number.isFinite(record.status)
+    ) {
       httpStatus = record.status;
     }
   }
@@ -122,9 +131,7 @@ function buildHtmlDashboard(report: LogReportArtifact): string {
   const rowsHtml = entries
     .map((entry) => {
       const metaText =
-        entry.meta !== null && entry.meta !== undefined
-          ? JSON.stringify(entry.meta, null, 2)
-          : '';
+        entry.meta !== null && entry.meta !== undefined ? JSON.stringify(entry.meta, null, 2) : '';
       const httpBadge =
         entry.httpType === 'request'
           ? '<span class="pill pill-http-req">HTTP REQ</span>'
