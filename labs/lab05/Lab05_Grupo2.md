@@ -63,17 +63,17 @@ November 29, 2026
 
 ### 1.1 Test Organization by Test Type and Application Area
 
-<!-- TODO: Explain the criteria used to classify the tests (type: functional, contract/schema, negative, boundary, E2E; area: Notion module). -->
+For the **Databases & Search** modules (Sebastián Pereyra), tests are classified orthogonally by **test type** (extracted from the scenario title bracket tag) and **application area** (isolated by module folder under `tests/scenarios/databases/` and `tests/scenarios/search/`).
 
 #### 1.1.1 Classification Criteria
 
 | Test Type | Definition | Examples in the Framework |
 |---|---|---|
-| **Functional (Happy Path)** | <!-- TODO --> | <!-- TODO --> |
-| **Negative** | <!-- TODO --> | <!-- TODO --> |
-| **Boundary** | <!-- TODO --> | <!-- TODO --> |
-| **Contract / Schema** | <!-- TODO --> | <!-- TODO --> |
-| **E2E (Chained Flows)** | <!-- TODO --> | <!-- TODO --> |
+| **Functional (Happy Path)** | Validates standard successful operations (`200 OK`) with valid payloads, verifying response structure, persisted values, and data integrity. | `TC_DB_POST_001` (create database + GET persistence), `TC_DB_GET_001` (retrieve database), `TC_DB_PATCH_001` (update title), `TC_DB_PATCH_003` (trash & restore), `TC_SEARCH_001`–`004` |
+| **Negative** | Validates rejection of invalid authentication (`401`), missing `Notion-Version` (`400 missing_version`), malformed JSON (`400 invalid_json`), invalid UUIDs/filters (`400 validation_error`), and nonexistent resources (`404 object_not_found`). | `TC_DB_POST_004`–`009`, `TC_DB_GET_003`–`006`, `TC_DB_PATCH_006`–`009`, `TC_SEARCH_007`–`008`, `TC_DB_DD_001`–`012` (`databases_invalid_ids.csv`) |
+| **Boundary** | Evaluates edge inputs and limits: empty titles (`[]`), empty `PATCH` bodies (`{}`), compact 32-char vs. canonical 36-char UUIDs, trailing-slash empty IDs, `page_size=1`, Unicode/emoji strings, and oversized (>250 chars) IDs. | `TC_DB_POST_003`, `TC_DB_GET_002`, `TC_DB_GET_007`, `TC_DB_PATCH_004`–`005`, `TC_DB_QUERY_002`, `TC_SEARCH_005`–`006`, `TC_DB_DD_013`–`015` |
+| **Contract / Schema** | Enforces strict Zod v4 schemas (`DatabaseObjectSchema`, `SearchListSchema`, `NotionErrorSchema`), JSON headers, traceability headers, and latency SLAs across every request. | Embedded cross-cuttingly in all 54 **Databases & Search** tests via `assertDatabaseIntegrity()`, `assertDatabaseErrorContract()`, and `SchemaValidator.assertValid()` |
+| **E2E (Chained Flows)** | Multi-step workflows chaining creation, retrieval, update/mutation, search discovery with eventual-consistency polling, error-state invariance, and trash teardown. | `TC_DB_PATCH_010` (rejected `PATCH` leaves DB state unaltered in `GET`), `TC_SEARCH_009` (Create → Poll `POST /search` → Archive `in_trash: true`) |
 
 #### 1.1.2 Application Areas (Notion Modules)
 
@@ -81,17 +81,30 @@ November 29, 2026
 |---|---|---|---|
 | Pages | `POST /pages`, `GET /pages/{id}`, `GET /pages/{id}/properties/{id}`, `PATCH /pages/{id}`, `POST /pages/{id}/move` | Kevin Uruchi | `tests/scenarios/pages/` |
 | Blocks | <!-- TODO --> | Karen Cruz | `tests/scenarios/blocks/` |
-| Databases & Search | <!-- TODO --> | Sebastián Pereyra | `tests/scenarios/databases/`, `tests/scenarios/search/` |
+| Databases & Search | `POST /databases`, `GET /databases/:id`, `PATCH /databases/:id`, `POST /databases/:id/query` *(legacy)*, `POST /search` | Sebastián Pereyra | `tests/scenarios/databases/`, `tests/scenarios/search/` |
 | Users & OAuth | `GET /v1/users/me`, `GET /v1/users/{user_id}`, `GET /v1/users`, `POST /v1/oauth/token`, `POST /v1/oauth/revoke`, `POST /v1/oauth/introspect` | Gabriel Guaman | `tests/scenarios/users/`, `tests/scenarios/oauth/` |
 | Data Sources, Comments & File Uploads | <!-- TODO --> | Valentina Molina | `tests/scenarios/dataSources/`, `tests/scenarios/comments/`, `tests/scenarios/fileUploads/` |
 
 #### 1.1.3 Tagging Mechanism
 
-<!-- TODO: Describe how a test is tagged (e.g. title tags like [Negative], Vitest `describe` names, tags in the title, separate folders, custom vitest projects). Include a code example. -->
+In **Databases & Search**, every `it(...)` test title follows a deterministic multi-tag naming convention:
+
+`TC_<MODULE>_<ACTION>_<NNN> - [<Type>] [<Suite>] [<Priority>] <Description>`
+
+- **`<Type>`:** `[Happy Path]`, `[Negative]`, `[Boundary]`, or `[E2E]` (previously inconsistent `[Positive]` tags were normalized to `[Happy Path]`).
+- **`<Suite>`:** `[Smoke]` (fast `P1` critical-path checks) or `[Regression]` (full functional, negative, boundary, data-driven, and E2E suite).
+- **`<Priority>`:** `[P1]`, `[P2]`, or `[P3]`.
+- Data-driven cases from `main/api/resources/data/databases_invalid_ids.csv` dynamically compute their `[Negative]` or `[Boundary]` tag from the CSV `category` column.
 
 ```typescript
-// Example: tagging by type and area
-// TODO
+// Example: tagging by type, execution suite, and priority in Databases & Search
+it('TC_DB_POST_001 - [Happy Path] [Smoke] [P1] Create a database with a title and verify persistence via GET', async () => {
+  // ...
+});
+
+it('TC_DB_PATCH_006 - [Negative] [Regression] [P1] Reject update without Authorization header (401 unauthorized)', async () => {
+  // ...
+});
 ```
 
 #### 1.1.4 Organization Diagram
@@ -112,7 +125,7 @@ flowchart LR
 |---|---:|---:|---:|---:|---:|---:|
 | Pages | | | | | | |
 | Blocks | | | | | | |
-| Databases & Search | | | | | | |
+| Databases & Search | 11 | 30 | 11 | 0 *(cross-cutting in 54)* | 2 | 54 |
 | Users & OAuth | 11 | 34 | 22 | 0 | 4 | 71 |
 | Data Sources, Comments & File Uploads | | | | | | |
 | **Total** | | | | | | |
@@ -135,20 +148,22 @@ flowchart LR
 
 | Priority | Definition | Suite |
 |---|---|---|
-| `P1` / Critical | <!-- TODO --> | Smoke + Regression |
-| `P2` / High | <!-- TODO --> | Regression |
-| `P3` / Medium–Low | <!-- TODO --> | Regression |
+| `P1` / Critical | Core CRUD/Search happy paths (create, retrieve, update, soft-delete/restore, global search) and mandatory security/contract guards (`401 unauthorized`, `400 missing_version`, `invalid_json`, core `validation_error` / `object_not_found`). | Smoke + Regression |
+| `P2` / High | Secondary container attributes (`is_inline`, `icon`, `cover`, `description`), compact 32-char UUID normalization, search sorting/cursor pagination, data-driven invalid IDs (`databases_invalid_ids.csv`), and E2E flows. | Regression |
+| `P3` / Medium–Low | Edge boundaries such as untitled creation/clearing (`title: []`), empty `PATCH {}` idempotency, trailing-slash empty path (`/databases/`), and zero-match/Unicode search queries. | Regression |
 
 #### 1.2.3 Implementation in the Framework
 
-<!-- TODO: Explain how the suites are selected (tags, `--testNamePattern`, Vitest projects, separate config files). -->
+For **Databases & Search**, execution suites are selected in Vitest via `--no-file-parallelism` (to respect Notion's ~3 req/s rate limit) combined with `--testNamePattern` (`-t`) matching the bracket tags (`[Smoke]`, `[E2E]`), while the full regression suite runs all scenario files under `tests/scenarios/databases` and `tests/scenarios/search`:
 
 ```json
 {
   "scripts": {
-    "test:smoke": "TODO",
-    "test:regression": "TODO",
-    "test:e2e": "TODO"
+    "test:databases": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism",
+    "test:databases:smoke": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism -t \"\\[Smoke\\]\"",
+    "test:databases:regression": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism",
+    "test:databases:e2e": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism -t \"\\[E2E\\]\"",
+    "test:search": "vitest run tests/scenarios/search/search.test.ts"
   }
 }
 ```
@@ -159,7 +174,7 @@ flowchart LR
 |---|---|---|
 | Pages | <!-- TODO: e.g. TC_PAGES_001, TC_PAGES_GET_001 --> | Kevin Uruchi |
 | Blocks | <!-- TODO --> | Karen Cruz |
-| Databases & Search | <!-- TODO --> | Sebastián Pereyra |
+| Databases & Search | `TC_DB_POST_001`, `TC_DB_GET_001`, `TC_DB_PATCH_001`, `TC_DB_PATCH_003`, `TC_DB_QUERY_001`, `TC_SEARCH_001` | Sebastián Pereyra |
 | Users & OAuth | `TC_USERS_ME_001`, `TC_USERS_GET_001`, `TC_USERS_LIST_001`, `TC_OAUTH_TOKEN_003`, `TC_OAUTH_REVOKE_001`, `TC_OAUTH_INTROSPECT_001` (6/6 passed in 3.49s via `--testNamePattern="\[Smoke\]"`) | Gabriel Guaman |
 | Data Sources, Comments & File Uploads | <!-- TODO --> | Valentina Molina |
 
@@ -182,38 +197,44 @@ flowchart LR
 
 ### 2.1 Test Execution Report Generation
 
-<!-- TODO: Tool selected (e.g. Vitest HTML reporter, JUnit XML, Allure) and why. Difference from the Lab 04 log report (LogReporter). -->
+For **Databases & Search** (Sebastián Pereyra), test execution reports are generated with **Vitest built-in reporters** (`verbose`, `json`, and `junit` XML), which require zero extra dependencies in `package.json`. Unlike Lab 04's `LogReporter` (which parses Pino NDJSON logs to summarize HTTP request counts and API latencies), Vitest's execution reporters record **suite/case pass, fail, skip, duration, and assertion failure diffs** at the test-runner level. *(Note: Vitest's built-in `html` reporter requires installing `@vitest/ui`; verified locally that `json` and `junit` execute cleanly out of the box.)*
 
 #### 2.1.1 Selected Reporting Tool
 
 | Tool / Reporter | Output | Purpose |
 |---|---|---|
-| <!-- TODO --> | <!-- TODO: reports/test-report.html --> | <!-- TODO --> |
-| <!-- TODO --> | <!-- TODO: reports/junit.xml --> | <!-- TODO: CI consumption --> |
+| Vitest `json` reporter *(or `html` if `@vitest/ui` is added)* | `reports/databases-report.json` | Structured per-test execution summary (status, duration, errors) |
+| Vitest `junit` reporter | `reports/databases-junit.xml` | Standard JUnit XML output for CI/CD test dashboards |
+| Vitest `verbose` reporter | Standard output (CLI) | Detailed per-test console trace during local and CI runs |
 | `LogReporter` (Lab 04) | `reports/log-report.html` / `.json` | Execution logs and HTTP latency |
 
 #### 2.1.2 Configuration
 
 ```typescript
-// vitest.config.ts — TODO: reporters configuration
+// CLI / Vitest reporter options configured for Databases & Search in package.json
+// (or reusable in vitest.config.ts if shared across the team):
+// reporters: ['verbose', 'junit', 'json']
+// outputFile: { junit: 'reports/databases-junit.xml', json: 'reports/databases-report.json' }
 ```
 
 ```bash
-# TODO: commands to run the tests and generate the reports
-npm run test:report
+# Run Databases & Search tests and generate JSON + JUnit XML execution reports
+npm run test:databases:report
 ```
 
 #### 2.1.3 Report Contents
 
-<!-- TODO: Describe what the report shows (totals, pass/fail/skip, duration, errors, filters by module/type). -->
+- **`reports/databases-report.json`:** Global totals (`numTotalTests`, `numPassedTests`, `numFailedTests`, `numPendingTests`), suite execution timestamps, per-test `ancestorTitles`, `title` (including `[Happy Path]`/`[Negative]`/`[Boundary]`/`[E2E]` and `[Smoke]`/`[Regression]` tags), `duration`, and assertion error messages/stack traces.
+- **`reports/databases-junit.xml`:** `<testsuite>` and `<testcase>` nodes grouped by spec file with execution time and `<failure>` details.
+- **`reports/logger-report.json` & `reports/logger-junit.xml`:** Verified on the offline `Logger` unit suite (`8/8 passed` in `597 ms`).
 
-<!-- ![Test Execution Report](./caps/<member>/act2_report.png) -->
+<!-- ![Test Execution Report](./caps/sebastian_pereyra/act2_report.png) -->
 
 ---
 
 ### 2.2 Execution Status of the Automation Framework by Team
 
-<!-- TODO: Date and environment of the run, Notion version, command used. -->
+Baseline review for **Databases & Search** (Sebastián Pereyra) against `Notion-Version: 2025-09-03` before Lab 05 refactoring (`npm run test:databases` / `npx vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism`). Live execution counts remain pending local `.env` credentials (`NOTION_TOKEN` and `NOTION_ROOT_PAGE_ID` / `PARENT_PAGE_ID`).
 
 #### 2.2.1 Overall Status
 
@@ -233,7 +254,7 @@ npm run test:report
 |---|---|---:|---:|---:|---:|---:|---|
 | Pages | Kevin Uruchi | | | | | | |
 | Blocks | Karen Cruz | | | | | | |
-| Databases & Search | Sebastián Pereyra | | | | | | |
+| Databases & Search | Sebastián Pereyra | 15 *(Lab 04 baseline)* / 54 *(Lab 05)* | <!-- TODO: live .env run --> | <!-- TODO: live .env run --> | <!-- TODO: live .env run --> | <!-- TODO --> | <!-- TODO --> |
 | Users & OAuth | Gabriel Guaman | 71 | 58 | 13 | 0 | 81.69% | 18.95s |
 | Data Sources, Comments & File Uploads | Valentina Molina | | | | | | |
 | **Total** | | | | | | | |
@@ -242,7 +263,8 @@ npm run test:report
 
 | Module | Failed Case | Failed Check | Root Cause | Category |
 |---|---|---|---|---|
-| <!-- TODO --> | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> | <!-- API change / outdated expectation / flaky / framework bug / environment --> |
+| Databases & Search | `databases.create.test.ts`, `databases.get.test.ts`, `databases.query.test.ts` (Lab 04 baseline) | `PARENT_PAGE_ID` resolution / `DatabaseObjectSchema.properties` | Suites read `process.env.NOTION_TEST_PAGE_ID` (absent from `.env.example`) and enforced required `properties` despite Notion `2025-09-03` returning `data_sources`. | `environment` / `API change` |
+| Databases & Search | `TC_SEARCH_003` (Lab 04 baseline) | `filter: { value: 'database', property: 'object' }` | Notion `2025-09-03` `POST /v1/search` migrated the database object filter to `'data_source'`. | `API change` |
 | Users & OAuth | `TC_USERS_ME_006` | `expect(validated.code).toBe('validation_error')` (received `'missing_version'`) | Notion API `2025-09-03` returns `400 missing_version` rather than `validation_error` when an unsupported `Notion-Version` header (`2099-99-99`) is sent. | API change / outdated expectation |
 | Users & OAuth | `TC_USERS_LIST_005`, `TC_USERS_LIST_006`, `TC_USERS_LIST_007` | `expect(response.status).toBe(400)` (received `200`) | `GET /v1/users` clamps out-of-range numeric `page_size` values (`0`, `-1`, `101`) to safe server defaults (`1..100`) and returns `200 OK` instead of `400 validation_error`. | API change / outdated expectation |
 | Users & OAuth | `TC_OAUTH_TOKEN_001`, `TC_OAUTH_TOKEN_002` | `expect(res.status).toBe(200)` (received `400`) | `initializeOAuthContext` did not filter `.env` template placeholders (`sample_single_use_auth_code`, `nrt_YOUR_OAUTH_REFRESH_TOKEN`), executing interactive single-use/refresh flows without live credentials instead of skipping cleanly. | Environment |
@@ -256,9 +278,11 @@ npm run test:report
 
 | # | Finding | Suggested Improvement | Module(s) | Priority | Owner |
 |---|---|---|---|---|---|
-| `1` | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> | <!-- High / Medium / Low --> | <!-- TODO --> |
-| `2` | <!-- TODO: e.g. assertions.ts still in core/utils --> | <!-- TODO: move to tests/hooks/common --> | All | | |
-| `3` | <!-- TODO --> | <!-- TODO --> | | | |
+| `1` | `main/api/resources/data/databases_invalid_ids.csv` has 15 cases (`TC_DB_DD_001`–`015`) but is unused and lacks documentation. | Document a formal CSV specification (`databases_invalid_ids.spec.md`), add `encodeURIComponent()` in `DatabasesAPI`, and run all 15 cases in `databases.data-driven.test.ts`. | Databases | High | Sebastián Pereyra |
+| `2` | `Databases` has no `PATCH /databases/:id` or soft-delete (`in_trash`) / restore tests. | Create `tests/scenarios/databases/databases.update.test.ts` covering metadata updates, trash/restore lifecycle, boundaries, negatives, and error-state invariance. | Databases | High | Sebastián Pereyra |
+| `3` | Existing `Databases & Search` assertions only check HTTP status and permissive local schemas, without data integrity checks. | Centralize `DatabaseObjectSchema` & `SearchListSchema` in `databasesSchemas.ts` and enforce field-level integrity, `GET` persistence, `last_edited_time` sort ordering, and common headers/SLA in `databasesHooks.ts`. | Databases & Search | High | Sebastián Pereyra |
+| `4` | `NOTION_TEST_PAGE_ID` is absent from `.env.example`, no 350 ms throttle exists in `databasesHooks.ts`, and `DatabasesAPI`/`SearchAPI` lack custom header/raw-body options. | Add `resolveParentPageId()` with `SearchAPI` fallback, `throttleDatabasesRequest(350)`, `CustomClientOptions`, and raw-string `transformRequest` support. | Databases & Search | Medium | Sebastián Pereyra |
+| `5` | `assertions.ts` still resides in `core/utils/` (importing `vitest` and Notion schemas). | Keep `Databases & Search` assertions isolated in `tests/hooks/databases/databasesHooks.ts` and schedule shared `core/utils/assertions.ts` migration to `tests/hooks/common/`. | All *(team)* | Medium | Team |
 | `G1` | Parallel execution of the 6 `Users` & `OAuth` suites triggers burst latency spikes (up to `1.68s`) and risks transient HTTP `429 rate_limited` responses because `UsersAPI` and `OAuthAPI` perform single-shot calls with no retry backoff. | Add a bounded `Retry-After`-aware exponential backoff helper (`executeWithRateLimitRetry`, max 2 retries) inside `UsersAPI` and `OAuthAPI` without modifying `core/api/RequestManager.ts`. | Users & OAuth | High | Gabriel Guaman |
 | `G2` | `usersHooks.ts` and `oauthHooks.ts` duplicate identical header/SLA assertions and throttling helpers, while all 6 scenario files repeat status + header + Zod validation boilerplate and emit sparse assertion messages on failures. | Consolidate shared header/SLA, throttling, placeholder detection, and typed `assertSchemaSuccessContract<T>` helpers in `usersHooks.ts` (reused by `oauthHooks.ts`) with response diagnostics (`status`, `durationMs`, body preview). | Users & OAuth | Medium | Gabriel Guaman |
 | `G3` | Baseline run produced 13 failures: 3 from unguarded `.env` placeholder OAuth credentials (`TC_OAUTH_TOKEN_001/002/014`) and 10 from contract drift against live Notion API `2025-09-03` and RFC 7009/7662 responses. | Sanitize placeholder OAuth secrets in `initializeOAuthContext` (`hasLive*` flags + Vitest `testCtx.skip(...)` guards for interactive grants) and align the 10 drifted scenarios and `users_oauth_dataset.json` with verified live contracts. | Users & OAuth | High | Gabriel Guaman |
@@ -293,7 +317,11 @@ npm run test:report
 
 | Improvement (Section 2.3) | Before | After | Files Changed |
 |---|---|---|---|
-| <!-- TODO --> | | | |
+| Specify & integrate `databases_invalid_ids.csv` | CSV existed with 15 rows (`TC_DB_DD_001`–`015`) but had no documentation and was not imported by any test. | Documented full CSV specification (`databases_invalid_ids.spec.md`), built an RFC 4180 CSV parser in `databasesHooks.ts`, and automated all 15 cases in `databases.data-driven.test.ts`. | `main/api/resources/data/databases_invalid_ids.spec.md`, `tests/hooks/databases/databasesHooks.ts`, `tests/scenarios/databases/databases.data-driven.test.ts` |
+| Add `PATCH` update, soft-delete (`in_trash`), and restore tests | `tests/scenarios/databases/` only had `create`, `get`, and `query` (0 tests for `PATCH /databases/:id`). | Created `databases.update.test.ts` with 10 scenarios covering title/description/icon/cover updates, soft-delete (`in_trash: true`), restore (`in_trash: false`), empty/clear-title boundaries, auth/JSON negatives, and error-invariance E2E. | `tests/scenarios/databases/databases.update.test.ts` |
+| Upgrade schema-only assertions to full data integrity | Tests only checked HTTP status and local permissive Zod schemas (`title: z.array(z.any())`, required `properties`). | Centralized `DatabaseObjectSchema` and `SearchListSchema` in `databasesSchemas.ts`; added `assertDatabaseIntegrity()`, `assertDatabaseMetadataInvariance()`, `assertDatabaseCommonHeadersAndSla()`, `assertDatabaseErrorContract()`, and chronological sort checks in `search.test.ts`. | `main/api/resources/schemas/databasesSchemas.ts`, `tests/hooks/databases/databasesHooks.ts`, `tests/scenarios/databases/*.test.ts`, `tests/scenarios/search/search.test.ts` |
+| Fix Business Layer URL encoding, raw JSON, and custom auth options | `DatabasesAPI` and `SearchAPI` only exposed `getDefaultClient()`, lacked `encodeURIComponent()`, and could not send raw malformed strings (`{`). | Added `CustomClientOptions` support, raw-string `transformRequest` preservation, and `encodeURIComponent(databaseId)` to prevent path traversal (`../../etc/passwd`) and preserve whitespace/Unicode IDs. | `main/api/endpoints/databasesAPI.ts`, `main/api/endpoints/searchAPI.ts` |
+| Fix env resolution, rate-limit throttling, and `2025-09-03` contract alignment | Suites read missing `NOTION_TEST_PAGE_ID`, lacked `beforeEach` throttling, used `[Positive]`, and queried `filter: { value: 'database' }` in `Search`. | Implemented `resolveParentPageId()` (`NOTION_ROOT_PAGE_ID` → `PARENT_PAGE_ID` → `NOTION_PAGE_ID` → `SearchAPI` fallback), `throttleDatabasesRequest(350)`, `initial_data_source` creation, `filter.value: 'data_source'`, and `[Happy Path]`/`[Smoke]`/`[Regression]` tags. | `tests/hooks/databases/databasesHooks.ts`, `tests/scenarios/databases/*.test.ts`, `tests/scenarios/search/search.test.ts`, `package.json` |
 
 #### 3.1.4 Gabriel Marcos Guaman Ortuño — Modules: Users & OAuth
 
@@ -319,7 +347,7 @@ npm run test:report
 |---|---|---|---|---|
 | Pages | <!-- TODO: e.g. TC_PAGES_PATCH_035 --> | <!-- Corrective / Adaptive / Perfective / Preventive --> | <!-- TODO --> | <!-- Passed / Still failing --> |
 | Blocks | <!-- TODO --> | | | |
-| Databases & Search | <!-- TODO --> | | | |
+| Databases & Search | `TC_DB_POST_001`–`009`, `TC_DB_GET_001`–`007`, `TC_DB_PATCH_001`–`010`, `TC_DB_QUERY_001`–`004`, `TC_DB_DD_001`–`015`, `TC_SEARCH_001`–`009` | **Corrective / Adaptive / Perfective / Preventive** | • **Corrective:** Fixed missing `NOTION_TEST_PAGE_ID` lookup via `resolveParentPageId()`; removed local `DatabaseObjectSchema` requiring legacy `properties`; verified actual sort order and values.<br>• **Adaptive:** Aligned `POST /databases` with `initial_data_source`, `POST /search` `TC_SEARCH_003` with `filter.value: 'data_source'` (`Notion-Version: 2025-09-03`), and added `encodeURIComponent()` in `DatabasesAPI`.<br>• **Perfective:** Added `databases.update.test.ts`, `databases.data-driven.test.ts` + CSV spec, data-integrity helpers, and `[Happy Path]`/`[Smoke]`/`[Regression]` tags.<br>• **Preventive:** Added 350 ms `throttleDatabasesRequest()` in `beforeEach` + `afterAll` cleanup, and polling retries in `TC_SEARCH_009`. | Pending live `.env` execution |
 | Users & OAuth | `TC_USERS_ME_006`, `TC_USERS_LIST_005–007`, `TC_OAUTH_TOKEN_005`, `TC_OAUTH_REVOKE_004/007/008`, `TC_OAUTH_INTROSPECT_008/010` | Adaptive | Aligned test assertions and `users_oauth_dataset.json` with live Notion API `2025-09-03` (`400 missing_version` on unsupported version, clamped numeric `page_size` returning `200 OK`, OAuth version-header independence) and RFC 7009/7662 empty-string handling. | Passed (10/10) |
 | Users & OAuth | `TC_OAUTH_TOKEN_014` | Corrective | Filtered template `.env` placeholder `OAUTH_ACCESS_TOKEN` in `initializeOAuthContext` via `isPlaceholderSecret()` so `/v1/users/me` continuity falls back to the active workspace token instead of sending a placeholder secret. | Passed (1/1) |
 | Users & OAuth | `TC_OAUTH_TOKEN_001`, `TC_OAUTH_TOKEN_002`, all 6 `Users` & `OAuth` suites | Preventive | Added `hasLiveAuthCode`/`hasLiveRefreshToken` guards with `testCtx.skip(...)` for interactive OAuth credentials and `executeWithRateLimitRetry` HTTP `429` backoff in `UsersAPI` and `OAuthAPI`. | Skipped cleanly (2/2 without live interactive codes); 0 failures across 69 executed tests |
@@ -342,7 +370,7 @@ npm run test:report
 |---|---:|---:|---:|
 | Pages | | | |
 | Blocks | | | |
-| Databases & Search | | | |
+| Databases & Search | 4 *(+1 legacy `POST /databases/:id/query`)* | 5 *(4 active `2025-09-03` + 1 legacy)* | 100% |
 | Users & OAuth | 6 | 6 | 100% |
 | Data Sources, Comments & File Uploads | | | |
 | **Total** | | | |
@@ -353,7 +381,7 @@ npm run test:report
 |---|---:|---:|---:|---:|---:|---:|
 | Pages | | | | | | |
 | Blocks | | | | | | |
-| Databases & Search | | | | | | |
+| Databases & Search | 99 *(84 Lab 01 + 15 CSV)* | 54 *(50 + 4 legacy query)* | <!-- TODO: live run --> | <!-- TODO: live run --> | 54.5% | <!-- TODO: live run --> |
 | Users & OAuth | 71 | 71 | 69 | 69 | 100% | 100% (69/69) |
 | Data Sources, Comments & File Uploads | | | | | | |
 | **Total** | | | | | | |
@@ -362,7 +390,9 @@ npm run test:report
 
 | Gap | Module | Action Planned |
 |---|---|---|
-| <!-- TODO --> | | |
+| Restricted capability (`403 restricted_resource`) and unshared database (`404` isolation) tests | Databases & Search | Add optional secondary token (`RESTRICTED_TOKEN`) and `NOTION_UNSHARED_DB_ID` checks with conditional skip when secrets are unset. |
+| Rate-limit burst (`429 rate_limited`) and full multi-page DB row queries | Databases & Search | Coordinate `POST /data_sources/:id/query` deprecation coverage vs. legacy `POST /databases/:id/query` and add an isolated burst test (`TC_DB_019` / `TC_SEARCH_016`). |
+| Live execution metrics in `2.2` and `3.3.2` | Databases & Search | Execute `npm run test:databases:report` with workspace `.env` credentials and record final pass/fail metrics and screenshots. |
 | Interactive single-use OAuth 2.0 browser consent `authorization_code` and live `refresh_token` exchange (`TC_OAUTH_TOKEN_001`, `TC_OAUTH_TOKEN_002`) cannot be minted headlessly in automated CI runs and therefore skip when only template credentials are present. | Users & OAuth | Provision a dedicated pre-authorized public OAuth sandbox integration with rotated refresh tokens in CI secrets, or schedule a manual release-gate workflow that accepts a short-lived interactive authorization code. |
 
 ---
@@ -383,15 +413,28 @@ npm run test:report
 |---|---|---|---|---|
 | `RequestManager` | `core/api/RequestManager.ts` | `tests/unit/core/RequestManager.test.ts` | Singleton lifecycle & reset isolation, `clientCache` hit/miss reuse, `getDefaultClient()` config/headers/`validateStatus`, auth strategies (`bearer`, `basic` explicit/env/empty fallback, `none`), `omitNotionVersion`, custom & `null` `notionVersion`, `extraHeaders` merging, and request/response timing & `Logger.debug` interceptors (`_startTime`, `durationMs`) | Gabriel Guaman |
 | `EnvConfig` | `core/utils/envConfig.ts` | <!-- TODO --> | <!-- TODO: defaults, missing NOTION_TOKEN throws, single load --> | |
-| `Logger` | `core/utils/logger.ts` | <!-- TODO --> | <!-- TODO: levels, redaction --> | |
+| `Logger` | `core/utils/logger.ts` | `tests/unit/core/logger.test.ts` | Singleton initialization, default/`LOG_LEVEL`/`DEBUG` level resolution, default & custom `LOG_FILE_PATH`, dual synchronous multistreams, secret redaction paths (`[REDACTED]`), and `normalizeMeta` (`undefined`, object/primitive, `Error`) | Sebastián Pereyra |
 | `LogReporter` | `core/utils/logReporter.ts` | <!-- TODO --> | <!-- TODO: NDJSON parsing, malformed lines, metrics --> | |
 | `SchemaValidator` | `core/utils/schemaValidator.ts` | <!-- TODO --> | <!-- TODO: validate / assertValid --> | |
 | `DataFactory` | `core/utils/dataFactory.ts` | <!-- TODO --> | <!-- TODO: formats, ranges, pick --> | |
 
 #### 4.1.2 Prompt Used
 
+##### Sebastián Pereyra — Logger
+
 ```text
-TODO: paste the exact prompt used with the GenAI tool
+Act as a Senior QA Automation Engineer working in TypeScript + Vitest.
+Generate unit tests in tests/unit/core/logger.test.ts for core/utils/logger.ts (Logger class powered by Pino).
+Requirements:
+1. Mock 'pino', 'pino-pretty', and 'dotenv' completely so tests run 100% offline with zero disk log files or network calls.
+2. Reset module state (vi.resetModules()) and process.env between tests because Logger stores a private static Pino instance and resolves logFilePath at load time.
+3. Cover:
+   - Singleton reuse across Logger.info/warn/error/debug calls
+   - Log level resolution: default 'info', DEBUG='true' -> 'debug', valid trimmed/case-insensitive LOG_LEVEL priority, invalid LOG_LEVEL fallback
+   - LOG_FILE_PATH resolution (default logs/test-execution.log vs custom path relative to process.cwd())
+   - Pino multistream config (sync: true, mkdir: true, pino-pretty options) and secret redaction config (censor: '[REDACTED]' and secret paths like Authorization, token, NOTION_TOKEN, OAUTH_CLIENT_SECRET)
+   - normalizeMeta behavior: no meta (1-arg log), object/string meta ({ meta }, msg), and Error instance ({ meta: { name, message, stack } }, msg).
+4. Follow strict TypeScript (no explicit any) and the repo's ESLint/Prettier conventions.
 ```
 
 ##### Gabriel Marcos Guaman Ortuño — RequestManager
@@ -417,17 +460,23 @@ Requirements:
 
 #### 4.1.3 Generation and Validation Procedure
 
-1. **GenAI tool used:** <!-- TODO: ChatGPT / Gemini / Claude / Copilot -->
-2. **Input provided:** <!-- TODO: source files shared with the tool -->
-3. **Storage:** <!-- TODO: folder where the generated tests were saved -->
-4. **Review and adjustments:** <!-- TODO: tests that did not compile, wrong mocks, removed or rewritten cases -->
-5. **Mocking strategy:** <!-- TODO: how Axios / network / env were mocked so unit tests do not call Notion -->
-6. **Execution:** <!-- TODO: command -->
+##### Sebastián Pereyra — Logger
+
+1. **GenAI tool used:** Gemini (Antigravity assistant).
+2. **Input provided:** `core/utils/logger.ts`, `tsconfig.json`, `eslint.config.js`, and `.prettierrc`.
+3. **Storage:** `tests/unit/core/logger.test.ts` (`8` unit test cases: `UNIT_LOG_001` to `UNIT_LOG_008`).
+4. **Review and adjustments:**
+   - Updated the dynamic `import()` path inside `importLogger()` to `../../../core/utils/logger.js` to resolve `TS2835` under `tsconfig.json` (`"moduleResolution": "NodeNext"`).
+   - Added explicit typed mock parameters on `vi.fn(...)` factories for `pino` and `pino.destination` so `tsc --noEmit` with `"strict": true` validates `.mock.calls` cleanly without `any`.
+   - Added `vi.resetModules()` and `process.env` restoration in `beforeEach` / `afterEach` so module-level `dotenv.config()` and `Logger.logFilePath` re-evaluate cleanly per test case.
+   - Verified zero ESLint errors/warnings on `logger.test.ts` and Prettier formatting compliance.
+5. **Mocking strategy:** Mocked `pino` (`default`, `.destination`, `.multistream`, `.stdTimeFunctions.isoTime`), `pino-pretty`, and `dotenv` with `vi.mock`, plus isolated `process.env` snapshots so no real files or console side streams are created during unit runs.
+6. **Execution:**
 
 ```bash
-# TODO
-npm run test:unit
-npm run test:coverage
+npm run test:unit:logger
+# Coverage requires @vitest/coverage-v8 in devDependencies:
+# npx vitest run tests/unit/core/logger.test.ts --coverage
 ```
 
 ##### Gabriel Marcos Guaman Ortuño — RequestManager
@@ -460,7 +509,7 @@ npx tsc --noEmit
 |---|---:|---:|---:|---:|---:|
 | `RequestManager` | 18 | 18 | 0 | N/A (`@vitest/coverage-v8` not installed) | N/A (`@vitest/coverage-v8` not installed) |
 | `EnvConfig` | | | | | |
-| `Logger` | | | | | |
+| `Logger` | 8 | 8 | 0 | Pending (`@vitest/coverage-v8` not installed) | Pending (`@vitest/coverage-v8` not installed) |
 | `LogReporter` | | | | | |
 | `SchemaValidator` | | | | | |
 | `DataFactory` | | | | | |
@@ -573,5 +622,5 @@ flowchart LR
 | **Gabriel Marcos Guaman Ortuño** | Tagged & organized all 6 `Users` & `OAuth` suites (`71` tests: 6 `[Smoke] [P1] [Regression]`, `[Regression] [P2]`, `[Regression] [P3]`, typed `describe` blocks); executed baseline run (`58/71` passed, `13` failed, `18.95s`); implemented 3 refactoring improvements (`429` `Retry-After` backoff in `UsersAPI`/`OAuthAPI`, deduplicated hooks + `assertSchemaSuccessContract` + failure diagnostics, placeholder-aware OAuth skip guards + live Notion `2025-09-03`/RFC 7009 & 7662 contract alignment -> `69/69` executed passed, `2` cleanly skipped, `0` failed in `16.38s`); authored 18 isolated unit tests for `RequestManager` (`tests/unit/core/RequestManager.test.ts`, `18/18` passed in `11ms`, zero HTTP calls). | `1.1.2`, `1.1.5`, `1.2.4`, `2.2.2`, `2.2.3`, `2.3`, `3.1.4`, `3.2`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`RequestManager`) | Completed — verified with Vitest (`69/69` executed scenario tests + `6/6` smoke + `18/18` unit tests), `npx tsc --noEmit`, ESLint, and Prettier. |
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
-| **Sebastián Pereyra** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
+| **Sebastián Pereyra** | • Standardized tagging (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[E2E]`, `[Smoke]`, `[Regression]`), priority rules, and Vitest execution scripts for `Databases & Search` (`1.1`, `1.2`).<br>• Documented reporting configuration and module improvement findings (`2.1`, `2.2`, `2.3`).<br>• Documented formal specification (`databases_invalid_ids.spec.md`) and automated all 15 cases of `databases_invalid_ids.csv` in `databases.data-driven.test.ts`.<br>• Implemented `databases.update.test.ts` (`PATCH` + `in_trash` soft-delete/restore), `databasesSchemas.ts`, `CustomClientOptions`/`encodeURIComponent` support in `DatabasesAPI` & `SearchAPI`, and data-integrity assertions across all suites (`3.1.3`, `3.2`, `3.3`).<br>• Created offline GenAI unit tests for `core/utils/logger.ts` (`tests/unit/core/logger.test.ts`) (`4.1`). | • Activity #1 (`1.1.1`–`1.1.3`, `1.1.5`, `1.2.2`–`1.2.4`)<br>• Activity #2 (`2.1`–`2.3` — Databases & Search)<br>• Activity #3 (`3.1.3`, `3.2`, `3.3`)<br>• Activity #4 (`4.1` — `Logger`) | Offline unit tests (`logger.test.ts`), `tsc --noEmit`, ESLint, and Prettier verified; live Notion API runs (`2.2`, `3.2`, `3.3.2`) pending `.env` credentials. |
 | **Kevin Uruchi** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |

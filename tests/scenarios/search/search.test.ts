@@ -1,68 +1,236 @@
 // tests/scenarios/search/search.test.ts
-import { describe, it, expect } from 'vitest';
-import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { DataFactory } from '../../../core/utils/dataFactory';
 import { SchemaValidator } from '../../../core/utils/schemaValidator';
-import { NotionErrorSchema, PaginatedListSchema } from '../../../main/api/resources/schemas/notionSchemas';
+import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
+import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
+import {
+  SearchListSchema,
+  UUIDv4Regex,
+} from '../../../main/api/resources/schemas/databasesSchemas';
+import {
+  archiveCreatedDatabases,
+  assertDatabaseCommonHeadersAndSla,
+  assertDatabaseErrorContract,
+  assertDatabaseIntegrity,
+  createDatabaseFixture,
+  resolveParentPageId,
+  throttleDatabasesRequest,
+} from '../../hooks/databases/databasesHooks';
 
 const searchAPI = new SearchAPI();
+const databasesAPI = new DatabasesAPI();
 
 describe('Search API — POST /search', () => {
-  it('TC_SEARCH_001 - [Positive] Search with empty body returns 200 and paginated list', async () => {
+  let parentPageId = '';
+
+  beforeAll(async () => {
+    parentPageId = await resolveParentPageId();
+  });
+
+  beforeEach(async () => {
+    await throttleDatabasesRequest();
+  });
+
+  afterAll(async () => {
+    await archiveCreatedDatabases();
+  });
+
+  it('TC_SEARCH_001 - [Happy Path] [Smoke] [P1] Search with empty body returns 200 and valid paginated list', async () => {
     const response = await searchAPI.search({});
 
     expect(response.status).toBe(200);
-    expect(response.durationMs).toBeLessThan(15_000);
-    SchemaValidator.assertValid(PaginatedListSchema, response.data);
-    expect(response.data.object).toBe('list');
+    assertDatabaseCommonHeadersAndSla(response, 15_000);
+
+    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+    expect(list.object).toBe('list');
+    for (const item of list.results) {
+      expect(String(item.id)).toMatch(UUIDv4Regex);
+    }
   });
 
-  it('TC_SEARCH_002 - [Positive] Search filtered by page object type returns only pages', async () => {
+  it('TC_SEARCH_002 - [Happy Path] [Regression] [P1] Search filtered by page returns only page objects', async () => {
     const response = await searchAPI.search({
       filter: { value: 'page', property: 'object' },
     });
 
     expect(response.status).toBe(200);
-    SchemaValidator.assertValid(PaginatedListSchema, response.data);
-    for (const result of response.data.results) {
-      expect(result.object).toBe('page');
+    assertDatabaseCommonHeadersAndSla(response, 15_000);
+
+    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+    for (const item of list.results) {
+      expect(item.object).toBe('page');
+      expect(String(item.id)).toMatch(UUIDv4Regex);
     }
   });
 
-  it('TC_SEARCH_003 - [Positive] Search filtered by database object type returns only databases', async () => {
+  it('TC_SEARCH_003 - [Happy Path] [Regression] [P1] Search filtered by data_source (2025-09-03) excludes page objects', async () => {
     const response = await searchAPI.search({
-      filter: { value: 'database', property: 'object' },
+      filter: { value: 'data_source', property: 'object' },
     });
 
     expect(response.status).toBe(200);
-    SchemaValidator.assertValid(PaginatedListSchema, response.data);
-    for (const result of response.data.results) {
-      expect(result.object).toBe('database');
+    assertDatabaseCommonHeadersAndSla(response, 15_000);
+
+    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+    for (const item of list.results) {
+      expect(item.object).toBe('data_source');
+      expect(item.object).not.toBe('page');
+      expect(String(item.id)).toMatch(UUIDv4Regex);
     }
   });
 
-  it('TC_SEARCH_004 - [Positive] Search with specific query returns relevant results', async () => {
-    const response = await searchAPI.search({
-      query: 'Test',
+  it('TC_SEARCH_004 - [Happy Path] [Regression] [P2] Sort descending and ascending by last_edited_time preserves timestamp order', async () => {
+    const descRes = await searchAPI.search({
       sort: { direction: 'descending', timestamp: 'last_edited_time' },
+      page_size: 10,
     });
 
-    expect(response.status).toBe(200);
-    SchemaValidator.assertValid(PaginatedListSchema, response.data);
-  });
+    expect(descRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(descRes, 15_000);
+    const descList = SchemaValidator.assertValid(SearchListSchema, descRes.data);
 
-  it('TC_SEARCH_005 - [Positive] Search with page_size=1 returns at most 1 result', async () => {
-    const response = await searchAPI.search({ page_size: 1 });
+    for (let i = 0; i < descList.results.length - 1; i += 1) {
+      const currentTs = Date.parse(String(descList.results[i].last_edited_time));
+      const nextTs = Date.parse(String(descList.results[i + 1].last_edited_time));
+      expect(currentTs).toBeGreaterThanOrEqual(nextTs);
+    }
 
-    expect(response.status).toBe(200);
-    expect(response.data.results.length).toBeLessThanOrEqual(1);
-  });
-
-  it('TC_SEARCH_006 - [Negative] Search with invalid sort direction returns 400', async () => {
-    const response = await searchAPI.search({
-      sort: { direction: 'invalid_dir' as any, timestamp: 'last_edited_time' },
+    await throttleDatabasesRequest();
+    const ascRes = await searchAPI.search({
+      sort: { direction: 'ascending', timestamp: 'last_edited_time' },
+      page_size: 10,
     });
 
-    expect([400, 422]).toContain(response.status);
-    SchemaValidator.assertValid(NotionErrorSchema, response.data);
+    expect(ascRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(ascRes, 15_000);
+    const ascList = SchemaValidator.assertValid(SearchListSchema, ascRes.data);
+
+    for (let i = 0; i < ascList.results.length - 1; i += 1) {
+      const currentTs = Date.parse(String(ascList.results[i].last_edited_time));
+      const nextTs = Date.parse(String(ascList.results[i + 1].last_edited_time));
+      expect(currentTs).toBeLessThanOrEqual(nextTs);
+    }
+  });
+
+  it('TC_SEARCH_005 - [Boundary] [Regression] [P2] Pagination with page_size=1 and start_cursor yields non-overlapping IDs', async () => {
+    const page1Res = await searchAPI.search({ page_size: 1 });
+
+    expect(page1Res.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(page1Res, 15_000);
+    const page1 = SchemaValidator.assertValid(SearchListSchema, page1Res.data);
+    expect(page1.results.length).toBeLessThanOrEqual(1);
+
+    if (page1.results.length === 1 && page1.has_more && page1.next_cursor) {
+      await throttleDatabasesRequest();
+      const page2Res = await searchAPI.search({
+        page_size: 1,
+        start_cursor: page1.next_cursor,
+      });
+
+      expect(page2Res.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(page2Res, 15_000);
+      const page2 = SchemaValidator.assertValid(SearchListSchema, page2Res.data);
+      expect(page2.results.length).toBeLessThanOrEqual(1);
+
+      if (page2.results.length === 1) {
+        expect(page2.results[0].id).not.toBe(page1.results[0].id);
+      }
+    }
+  });
+
+  it('TC_SEARCH_006 - [Boundary] [Regression] [P3] Nonexistent query returns empty results and Unicode query executes safely', async () => {
+    const emptyRes = await searchAPI.search({
+      query: `zzz_nonexistent_query_${DataFactory.text(10)}`,
+    });
+
+    expect(emptyRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(emptyRes, 15_000);
+    const emptyList = SchemaValidator.assertValid(SearchListSchema, emptyRes.data);
+    expect(emptyList.results).toEqual([]);
+    expect(emptyList.has_more).toBe(false);
+
+    await throttleDatabasesRequest();
+    const unicodeRes = await searchAPI.search({
+      query: 'データベース 📊 Éxito',
+    });
+
+    expect(unicodeRes.status).toBe(200);
+    assertDatabaseCommonHeadersAndSla(unicodeRes, 15_000);
+    SchemaValidator.assertValid(SearchListSchema, unicodeRes.data);
+  });
+
+  it('TC_SEARCH_007 - [Negative] [Regression] [P1] Reject missing Authorization (401) and missing Notion-Version (400)', async () => {
+    const unauthRes = await searchAPI.search({}, { authType: 'none' });
+    assertDatabaseErrorContract(unauthRes, 401, 'unauthorized');
+
+    await throttleDatabasesRequest();
+    const noVersionRes = await searchAPI.search({}, { omitNotionVersion: true });
+    assertDatabaseErrorContract(noVersionRes, 400, 'missing_version');
+  });
+
+  it('TC_SEARCH_008 - [Negative] [Regression] [P1] Reject malformed JSON, invalid sort direction, invalid filter and invalid cursor', async () => {
+    const rawJsonRes = await searchAPI.search('{');
+    assertDatabaseErrorContract(rawJsonRes, 400, 'invalid_json');
+
+    await throttleDatabasesRequest();
+    const invalidSortRes = await searchAPI.search({
+      sort: { direction: 'invalid_dir', timestamp: 'last_edited_time' },
+    });
+    expect([400, 422]).toContain(invalidSortRes.status);
+    assertDatabaseErrorContract(invalidSortRes, invalidSortRes.status);
+
+    await throttleDatabasesRequest();
+    const invalidFilterRes = await searchAPI.search({
+      filter: { value: 'user', property: 'object' },
+    });
+    assertDatabaseErrorContract(invalidFilterRes, 400, 'validation_error');
+
+    await throttleDatabasesRequest();
+    const invalidCursorRes = await searchAPI.search({
+      start_cursor: 'invalid_cursor_token',
+    });
+    assertDatabaseErrorContract(invalidCursorRes, 400, 'validation_error');
+  });
+
+  it('TC_SEARCH_009 - [E2E] [Regression] [P2] Create database, discover via Search with polling, and verify trash lifecycle', async () => {
+    const uniqueTitle = DataFactory.title('E2E Search DB');
+    const fixture = await createDatabaseFixture(parentPageId, { title: uniqueTitle });
+    const dataSources = Array.isArray(fixture.data.data_sources)
+      ? (fixture.data.data_sources as Array<Record<string, unknown>>)
+      : [];
+    const expectedDataSourceId =
+      dataSources.length > 0 && typeof dataSources[0].id === 'string' ? dataSources[0].id : null;
+
+    let discovered = false;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await throttleDatabasesRequest(500);
+      const searchRes = await searchAPI.search({
+        query: uniqueTitle,
+        filter: { value: 'data_source', property: 'object' },
+      });
+
+      expect(searchRes.status).toBe(200);
+      const list = SchemaValidator.assertValid(SearchListSchema, searchRes.data);
+
+      discovered = list.results.some((item) => {
+        if (expectedDataSourceId && item.id === expectedDataSourceId) {
+          return true;
+        }
+        const parent = item.parent as Record<string, unknown> | undefined;
+        return parent?.database_id === fixture.id || item.id === fixture.id;
+      });
+
+      if (discovered) {
+        break;
+      }
+    }
+
+    expect(discovered).toBe(true);
+
+    await throttleDatabasesRequest();
+    const trashRes = await databasesAPI.updateDatabase(fixture.id, { in_trash: true });
+    expect(trashRes.status).toBe(200);
+    assertDatabaseIntegrity(trashRes.data, { id: fixture.id, inTrash: true });
   });
 });
