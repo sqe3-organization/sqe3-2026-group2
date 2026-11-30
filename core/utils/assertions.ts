@@ -212,6 +212,32 @@ export function assertNotionErrorContract(
 }
 
 /**
+ * True when a 403 did not come from Notion but from the edge firewall in front of the API.
+ * Requests whose path carries SQL injection, XSS or path traversal payloads are sometimes blocked
+ * by Cloudflare when they leave a CI runner; the body is then an HTML page, not a Notion error.
+ */
+export function isEdgeFirewallBlock(response: TimedAxiosResponse): boolean {
+  const data = response.data as { object?: unknown } | string | undefined;
+  return response.status === 403 && !(typeof data === 'object' && data?.object === 'error');
+}
+
+/**
+ * Notion error contract for malicious inputs: either Notion rejects the request with the expected
+ * error, or the edge firewall blocks it before it reaches Notion (403 without a Notion body).
+ */
+export function assertNotionErrorOrEdgeBlock(
+  response: TimedAxiosResponse,
+  expectedStatus: number,
+  expectedCode: string
+): void {
+  if (isEdgeFirewallBlock(response)) {
+    expect(response.status).toBe(403);
+    return;
+  }
+  assertNotionErrorContract(response, expectedStatus, expectedCode);
+}
+
+/**
  * OAuth 2.0 Error Contract Validator (handles both RFC 6749 {"error": "..."} and Notion gateway {"code": "..."})
  */
 export function assertOAuthErrorContract(

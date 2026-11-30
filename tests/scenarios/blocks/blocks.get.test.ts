@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import {
   assertCommonHeadersAndSla,
   assertNotionErrorContract,
+  assertNotionErrorOrEdgeBlock,
 } from '../../../core/utils/assertions';
 import { SchemaValidator } from '../../../core/utils/schemaValidator';
 import { BlocksAPI } from '../../../main/api/endpoints/blocksAPI';
@@ -208,7 +209,8 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
         const res = await blocksAPI.getBlock(encodeURIComponent(testCase.blockId));
         ctx.lastResponse = res;
 
-        assertNotionErrorContract(res, testCase.expectedStatus, testCase.expectedCode);
+        // Injection payloads can be stopped by the edge firewall (403) before reaching Notion
+        assertNotionErrorOrEdgeBlock(res, testCase.expectedStatus, testCase.expectedCode);
       });
     }
   });

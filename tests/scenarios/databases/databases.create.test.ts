@@ -82,7 +82,7 @@ describe('Databases API — POST /databases', () => {
     };
 
     const response = await databasesAPI.createDatabase(body);
-    expect(response.status).toBe(200);
+    expect(response.status, `Notion answered: ${JSON.stringify(response.data)}`).toBe(200);
     assertDatabaseCommonHeadersAndSla(response);
 
     const created = assertDatabaseIntegrity(response.data, {
@@ -119,7 +119,8 @@ describe('Databases API — POST /databases', () => {
       inTrash: false,
     });
     createdDatabaseIds.push(String(created.id));
-    expect(extractRichTextPlain(created.title)).toBe('');
+    // Notion now names an untitled database "New database" instead of returning an empty title
+    expect(['', 'New database']).toContain(extractRichTextPlain(created.title));
   });
 
   it('TC_DB_POST_004 - [Negative] [Regression] [P1] Reject creation without Authorization header (401 unauthorized)', async () => {

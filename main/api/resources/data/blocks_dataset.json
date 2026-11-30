@@ -81,7 +81,9 @@
       },
       "expectedStatus": 400,
       "expectedCode": "validation_error",
-      "category": "Boundary"
+      "category": "Boundary",
+      "knownIssue": "documentation-bug",
+      "observed": "Notion returns 200 OK and appends nothing"
     },
     {
       "caseId": "TC_BLK_APP_010b",
@@ -177,7 +179,9 @@
       "expectedStatus": 400,
       "expectedCode": "validation_error",
       "maxResults": null,
-      "category": "Boundary"
+      "category": "Boundary",
+      "knownIssue": "documentation-bug",
+      "observed": "Notion returns 200 OK and clamps page_size instead of rejecting it"
     },
     {
       "caseId": "TC_BLK_CHL_012c",
@@ -188,7 +192,9 @@
       "expectedStatus": 400,
       "expectedCode": "validation_error",
       "maxResults": null,
-      "category": "Boundary"
+      "category": "Boundary",
+      "knownIssue": "documentation-bug",
+      "observed": "Notion returns 200 OK and clamps page_size instead of rejecting it"
     },
     {
       "caseId": "TC_BLK_CHL_012b",
@@ -199,7 +205,9 @@
       "expectedStatus": 400,
       "expectedCode": "validation_error",
       "maxResults": null,
-      "category": "Boundary"
+      "category": "Boundary",
+      "knownIssue": "documentation-bug",
+      "observed": "Notion returns 200 OK and clamps page_size instead of rejecting it"
     },
     {
       "caseId": "TC_BLK_CHL_010",
