@@ -15,6 +15,7 @@ import {
   NotionErrorSchema,
   UUIDv4Regex,
 } from '../../../main/api/resources/schemas/blocksSchemas';
+import {} from '../../hooks/blocks/blocksConstants';
 import {
   cleanupBlocksContext,
   createBlocksTestContext,
@@ -64,7 +65,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
   // ============================================================================
   // Happy Path & Boundary Retrieval Scenarios
   // ============================================================================
-  it('TC_BLK_GET_001 - [Happy Path] Retrieve pre-created paragraph block by 36-char UUIDv4 and compact 32-char hex ID (200 OK)', async () => {
+  it('TC_BLK_GET_001 - [Happy Path] @smoke @P1 Retrieve pre-created paragraph block by 36-char UUIDv4 and compact 32-char hex ID (200 OK)', async () => {
     const resHyphenated = await blocksAPI.getBlock(ctx.activeBlockId);
     ctx.lastResponse = resHyphenated;
 
@@ -95,7 +96,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
     );
   });
 
-  it('TC_BLK_GET_002 - [Happy Path] Retrieve pre-created toggle block and verify has_children: true without embedded children array (200 OK)', async () => {
+  it('TC_BLK_GET_002 - [Happy Path] @P2 Retrieve pre-created toggle block and verify has_children: true without embedded children array (200 OK)', async () => {
     const res = await blocksAPI.getBlock(ctx.nestedBlockId);
     ctx.lastResponse = res;
 
@@ -108,7 +109,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
     expect(toggle.toggle.children).toBeUndefined();
   });
 
-  it('TC_BLK_GET_003 - [Happy Path] Retrieve soft-deleted block directly and verify in_trash: true (200 OK)', async () => {
+  it('TC_BLK_GET_003 - [Happy Path] @P2 Retrieve soft-deleted block directly and verify in_trash: true (200 OK)', async () => {
     const createRes = await blocksAPI.appendChildren(ctx.sandboxContainerId, {
       children: [paragraphBlock('Block to trash and retrieve')],
     });
@@ -133,7 +134,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
     expect(trashedBlock.archived).toBe(true);
   });
 
-  it('TC_BLK_GET_009 - [Boundary] Accept compact 32-char hex root block UUID and normalize response to 36-char UUIDv4 (200 OK)', async () => {
+  it('TC_BLK_GET_009 - [Boundary] @P3 Accept compact 32-char hex root block UUID and normalize response to 36-char UUIDv4 (200 OK)', async () => {
     const res = await blocksAPI.getBlock(compactRootBlockId);
     ctx.lastResponse = res;
 
@@ -146,7 +147,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
     expect(block.id.replace(/-/g, '').toLowerCase()).toBe(compactRootBlockId.toLowerCase());
   });
 
-  it('TC_BLK_GET_011 - [Boundary] Retrieve root page metadata addressable as a child_page block (200 OK)', async () => {
+  it('TC_BLK_GET_011 - [Boundary] @P3 Retrieve root page metadata addressable as a child_page block (200 OK)', async () => {
     const res = await blocksAPI.getBlock(ctx.parentPageId);
     ctx.lastResponse = res;
 
@@ -164,7 +165,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
   // ============================================================================
   // Negative Auth & Header Validation Scenarios
   // ============================================================================
-  it('TC_BLK_GET_004a - [Negative] Reject request with invalid or forged Bearer token (401 unauthorized)', async () => {
+  it('TC_BLK_GET_004a - [Negative] @P1 Reject request with invalid or forged Bearer token (401 unauthorized)', async () => {
     const res = await blocksAPI.getBlock(ctx.parentPageId, {
       authType: 'bearer',
       bearerToken: 'ntn_forged_invalid_blocks_token_004',
@@ -174,21 +175,21 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_GET_004b - [Negative] Reject request when Authorization header is omitted (401 unauthorized)', async () => {
+  it('TC_BLK_GET_004b - [Negative] @P1 Reject request when Authorization header is omitted (401 unauthorized)', async () => {
     const res = await blocksAPI.getBlock(ctx.parentPageId, { authType: 'none' });
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 401, 'unauthorized');
   });
 
-  it('TC_BLK_GET_005a - [Negative] Reject request when Notion-Version header is omitted (400 missing_version)', async () => {
+  it('TC_BLK_GET_005a - [Negative] @P2 Reject request when Notion-Version header is omitted (400 missing_version)', async () => {
     const res = await blocksAPI.getBlock(ctx.parentPageId, { omitNotionVersion: true });
     ctx.lastResponse = res;
 
     assertNotionErrorContract(res, 400, 'missing_version');
   });
 
-  it('TC_BLK_GET_005b - [Negative] Reject request when Notion-Version header is unsupported (2099-01-01 -> 400)', async () => {
+  it('TC_BLK_GET_005b - [Negative] @P2 Reject request when Notion-Version header is unsupported (2099-01-01 -> 400)', async () => {
     const res = await blocksAPI.getBlock(ctx.parentPageId, { notionVersion: '2099-01-01' });
     ctx.lastResponse = res;
 
@@ -203,7 +204,7 @@ describe('Blocks API — GET /v1/blocks/:id (Retrieve a Block)', () => {
   // ============================================================================
   describe('Data-Driven Invalid & Boundary Block IDs (blocks_dataset.json)', () => {
     for (const testCase of blocksDataset.invalidBlockIds) {
-      it(`${testCase.caseId} - [${testCase.category}] ${testCase.description}`, async () => {
+      it(`${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`, async () => {
         const res = await blocksAPI.getBlock(encodeURIComponent(testCase.blockId));
         ctx.lastResponse = res;
 
