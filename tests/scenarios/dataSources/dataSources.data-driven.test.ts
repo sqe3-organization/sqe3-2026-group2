@@ -30,7 +30,9 @@ describe('Data Sources Module — Data-Driven Tests (GenAI Dataset)', () => {
 
       // Si el caso es válido, imprimimos el error para diagnosticar
       if (res.status !== tc.expected_status) {
-        console.error(`Case ${tc.case_id} failed. Expected ${tc.expected_status}, got ${res.status}`);
+        console.error(
+          `Case ${tc.case_id} failed. Expected ${tc.expected_status}, got ${res.status}`
+        );
         console.error('Response:', JSON.stringify(res.data, null, 2));
       }
 
@@ -40,6 +42,6 @@ describe('Data Sources Module — Data-Driven Tests (GenAI Dataset)', () => {
       if (tc.expected_status === 200 && res.data.id) {
         hooks.trackDataSource(res.data.id);
       }
-    },20000);
+    }, 20000);
   });
 });

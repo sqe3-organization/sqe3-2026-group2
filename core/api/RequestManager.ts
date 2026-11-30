@@ -103,7 +103,9 @@ export class RequestManager {
     instance.interceptors.response.use((response: AxiosResponse) => {
       const start = (response.config as any)._startTime ?? performance.now();
       (response as TimedAxiosResponse).durationMs = Math.round(performance.now() - start);
-      Logger.debug(`Response: ${response.status} (${(response as TimedAxiosResponse).durationMs}ms)`);
+      Logger.debug(
+        `Response: ${response.status} (${(response as TimedAxiosResponse).durationMs}ms)`
+      );
       return response;
     });
 

@@ -9,8 +9,19 @@ import { PagesAPI, PageRequestOptions } from '../../../main/api/endpoints/pagesA
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
-import { PageObjectSchema, PropertyItemSchema } from '../../../main/api/resources/schemas/pagesSchemas';
-import { CaseContext, PageResponse, check, cv, track, useCase, type NotionJson } from './pagesContext';
+import {
+  PageObjectSchema,
+  PropertyItemSchema,
+} from '../../../main/api/resources/schemas/pagesSchemas';
+import {
+  CaseContext,
+  PageResponse,
+  check,
+  cv,
+  track,
+  useCase,
+  type NotionJson,
+} from './pagesContext';
 
 export const pagesAPI = new PagesAPI();
 const databasesAPI = new DatabasesAPI();
@@ -77,7 +88,10 @@ export const toPageOptions = (o?: SendOptions): PageRequestOptions | undefined =
   return undefined;
 };
 
-export async function withRetry(fn: () => Promise<AxiosResponse>, o?: SendOptions): Promise<SendResult> {
+export async function withRetry(
+  fn: () => Promise<AxiosResponse>,
+  o?: SendOptions
+): Promise<SendResult> {
   o = o || {};
   if (!o.fast) await sleep(350);
   for (let attempt = 0; ; attempt++) {
@@ -100,7 +114,12 @@ export async function withRetry(fn: () => Promise<AxiosResponse>, o?: SendOption
   }
 }
 
-export async function send(method: string, path: string, body?: unknown, o?: SendOptions): Promise<SendResult> {
+export async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  o?: SendOptions
+): Promise<SendResult> {
   const opts = toPageOptions(o);
   const pagesCall = routePagesEndpoint(method.toUpperCase(), path, body, opts);
   if (pagesCall) return withRetry(pagesCall, o);
@@ -124,8 +143,15 @@ export async function send(method: string, path: string, body?: unknown, o?: Sen
   );
 }
 
-function routePagesEndpoint(method: string, path: string, body: unknown, opts?: PageRequestOptions) {
-  const m = path.match(/^\/v1\/pages(?:\/([^/?]+)(?:\/(move)|\/properties\/([^/?]+))?)?(?:\?(.*))?$/);
+function routePagesEndpoint(
+  method: string,
+  path: string,
+  body: unknown,
+  opts?: PageRequestOptions
+) {
+  const m = path.match(
+    /^\/v1\/pages(?:\/([^/?]+)(?:\/(move)|\/properties\/([^/?]+))?)?(?:\?(.*))?$/
+  );
   if (!m) return null;
   const [, id, isMove, propId, qs] = m;
   const data = body === null ? undefined : body;
@@ -133,7 +159,8 @@ function routePagesEndpoint(method: string, path: string, body: unknown, opts?: 
   if (id && isMove && method === 'POST') return () => pagesAPI.movePage(id, data, opts);
   if (id && propId && method === 'GET') return () => pagesAPI.getPageProperty(id, propId, qs, opts);
   if (id && !isMove && !propId && method === 'GET') return () => pagesAPI.getPage(id, qs, opts);
-  if (id && !isMove && !propId && method === 'PATCH') return () => pagesAPI.updatePage(id, data, opts);
+  if (id && !isMove && !propId && method === 'PATCH')
+    return () => pagesAPI.updatePage(id, data, opts);
   return null;
 }
 
@@ -174,11 +201,14 @@ export const hdr = (t?: string): Record<string, string> => ({
 // ---------------------------------------------------------------------------
 // Pages endpoints through the Business Layer (with retry)
 // ---------------------------------------------------------------------------
-export const createPage = (body: unknown, o?: SendOptions) => withRetry(() => pagesAPI.createPage(body, toPageOptions(o)), o);
-export const getp = (id: string, o?: SendOptions) => withRetry(() => pagesAPI.getPage(id, undefined, toPageOptions(o)), o);
+export const createPage = (body: unknown, o?: SendOptions) =>
+  withRetry(() => pagesAPI.createPage(body, toPageOptions(o)), o);
+export const getp = (id: string, o?: SendOptions) =>
+  withRetry(() => pagesAPI.getPage(id, undefined, toPageOptions(o)), o);
 export const prop = (id: string, pid: string, qs?: string, o?: SendOptions) =>
   withRetry(() => pagesAPI.getPageProperty(id, pid, qs, toPageOptions(o)), o);
-export const patch = (id: string, body: unknown, o?: SendOptions) => withRetry(() => pagesAPI.updatePage(id, body, toPageOptions(o)), o);
+export const patch = (id: string, body: unknown, o?: SendOptions) =>
+  withRetry(() => pagesAPI.updatePage(id, body, toPageOptions(o)), o);
 export const move = (id: string, parentObj: unknown, o?: SendOptions) =>
   withRetry(() => pagesAPI.movePage(id, { parent: parentObj }, toPageOptions(o)), o);
 export const trash = (id: string, token?: string) =>
@@ -189,7 +219,11 @@ export const trash = (id: string, token?: string) =>
 // ---------------------------------------------------------------------------
 export async function cleanupCase(c?: CaseContext) {
   if (c) useCase(c);
-  const toTrash = [cv.get('parentPageId'), cv.get('parent2Id'), ...JSON.parse(cv.get('tracked') || '[]')];
+  const toTrash = [
+    cv.get('parentPageId'),
+    cv.get('parent2Id'),
+    ...JSON.parse(cv.get('tracked') || '[]'),
+  ];
   for (const pageToTrash of toTrash) {
     if (!pageToTrash) continue;
     try {
@@ -207,15 +241,26 @@ export async function cleanupCase(c?: CaseContext) {
 // ---------------------------------------------------------------------------
 const title = (content: string) => ({ title: [{ type: 'text', text: { content } }] });
 
-export async function mkPage(parentRef: NotionJson, props: NotionJson, extra?: NotionJson, o?: SendOptions): Promise<NotionJson> {
-  const r = await createPage(Object.assign({ parent: parentRef, properties: props }, extra || {}), o);
+export async function mkPage(
+  parentRef: NotionJson,
+  props: NotionJson,
+  extra?: NotionJson,
+  o?: SendOptions
+): Promise<NotionJson> {
+  const r = await createPage(
+    Object.assign({ parent: parentRef, properties: props }, extra || {}),
+    o
+  );
   if (r.code !== 200) Logger.error('[PagesHooks] mkPage failed', { code: r.code, body: r.json });
   return r.json || {};
 }
 
 /** Precondition used by almost every case: a parent page under the root page shared with the integration. */
 export async function createParentPage(pageTitle = 'QA parent - ' + Date.now()): Promise<string> {
-  const j = await mkPage({ page_id: env('rootPageId') }, { title: { title: [{ text: { content: pageTitle } }] } });
+  const j = await mkPage(
+    { page_id: env('rootPageId') },
+    { title: { title: [{ text: { content: pageTitle } }] } }
+  );
   if (!j.id) throw new Error('Precondition failed: the parent page could not be created');
   cv.set('parentPageId', j.id);
   return j.id;
@@ -244,7 +289,8 @@ export async function mkDb(p: string, props: NotionJson, name?: string) {
   return { db: j.id, ds: ds, json: j };
 }
 
-export const updateDs = (ds: string, body: unknown) => withRetry(() => dataSourcesAPI.updateDataSource(ds, body));
+export const updateDs = (ds: string, body: unknown) =>
+  withRetry(() => dataSourcesAPI.updateDataSource(ds, body));
 
 export const basicProps = (): Record<string, NotionJson> => ({
   Name: { title: {} },
@@ -279,7 +325,13 @@ export async function dsFull(p: string) {
   await updateDs(main.ds, {
     properties: {
       Formula: { formula: { expression: 'prop("Count") * 2' } },
-      Rollup: { rollup: { relation_property_name: 'Related', rollup_property_name: 'Count', function: 'sum' } },
+      Rollup: {
+        rollup: {
+          relation_property_name: 'Related',
+          rollup_property_name: 'Count',
+          function: 'sum',
+        },
+      },
     },
   });
   await updateDs(main.ds, { properties: { Uid: { unique_id: {} } } });
@@ -294,7 +346,10 @@ export async function userIds(): Promise<string[]> {
   if (userCache) return userCache;
   let ids: string[] = [];
   const r = await send('GET', '/v1/users?page_size=100');
-  if (r.code === 200 && r.json) ids = (r.json.results || []).filter((u: NotionJson) => u.type === 'person').map((u: NotionJson) => u.id);
+  if (r.code === 200 && r.json)
+    ids = (r.json.results || [])
+      .filter((u: NotionJson) => u.type === 'person')
+      .map((u: NotionJson) => u.id);
   if (!ids.length) {
     const m = await send('GET', '/v1/users/me');
     if (m.code === 200 && m.json?.id) ids = [m.json.id];
@@ -316,7 +371,9 @@ export function fullRowProps(userId?: string, relId?: string) {
     Link: { url: 'https://example.com' },
     Mail: { email: 'qa@example.com' },
     Phone: { phone_number: '+59170000000' },
-    Files: { files: [{ name: 'f.png', type: 'external', external: { url: 'https://example.com/f.png' } }] },
+    Files: {
+      files: [{ name: 'f.png', type: 'external', external: { url: 'https://example.com/f.png' } }],
+    },
   };
   const expected: Record<string, NotionJson> = {
     Name: name,
@@ -344,19 +401,34 @@ export function fullRowProps(userId?: string, relId?: string) {
 
 export async function fullRow(p: string) {
   const d = await dsFull(p);
-  const rr = await mkPage({ type: 'data_source_id', data_source_id: d.relDs }, { Name: title(uniq('rel')), Count: { number: 5 } });
+  const rr = await mkPage(
+    { type: 'data_source_id', data_source_id: d.relDs },
+    { Name: title(uniq('rel')), Count: { number: 5 } }
+  );
   const ids = await userIds();
   const fp = fullRowProps(ids[0], rr.id);
   const row = await mkPage({ type: 'data_source_id', data_source_id: d.ds }, fp.props);
   cv.set('pageId', row.id);
   cv.set('targetId', row.id);
   cv.set('expected', JSON.stringify(fp.expected));
-  return { row, ds: d.ds, db: d.db, relDs: d.relDs, relRow: rr, expected: fp.expected, userId: ids[0], users: ids };
+  return {
+    row,
+    ds: d.ds,
+    db: d.db,
+    relDs: d.relDs,
+    relRow: rr,
+    expected: fp.expected,
+    userId: ids[0],
+    users: ids,
+  };
 }
 
 export async function fullPrep(p: string) {
   const d = await dsFull(p);
-  const rr = await mkPage({ type: 'data_source_id', data_source_id: d.relDs }, { Name: title(uniq('rel')), Count: { number: 5 } });
+  const rr = await mkPage(
+    { type: 'data_source_id', data_source_id: d.relDs },
+    { Name: title(uniq('rel')), Count: { number: 5 } }
+  );
   const ids = await userIds();
   const fp = fullRowProps(ids[0], rr.id);
   cv.set('expected', JSON.stringify(fp.expected));
@@ -387,10 +459,19 @@ export async function basicRow(p: string, extraProps?: Record<string, NotionJson
 
 export async function relPage(p: string, n: number) {
   const rel = await mkDb(p, { Name: { title: {} } }, uniq('QA targets'));
-  const main = await mkDb(p, { Name: { title: {} }, Related: { relation: { data_source_id: rel.ds, single_property: {} } } }, uniq('QA holder'));
+  const main = await mkDb(
+    p,
+    { Name: { title: {} }, Related: { relation: { data_source_id: rel.ds, single_property: {} } } },
+    uniq('QA holder')
+  );
   const targets: string[] = [];
   await pool(n, async (i) => {
-    const t = await mkPage({ type: 'data_source_id', data_source_id: rel.ds }, { Name: title('t' + i) }, null, { fast: true });
+    const t = await mkPage(
+      { type: 'data_source_id', data_source_id: rel.ds },
+      { Name: title('t' + i) },
+      null,
+      { fast: true }
+    );
     targets[i] = t.id;
   });
   const row = await mkPage(
@@ -407,15 +488,26 @@ export async function dual(p: string, n: number) {
   const proj = await mkDb(p, { Name: { title: {} } }, uniq('QA projects'));
   const task = await mkDb(
     p,
-    { Name: { title: {} }, Count: { number: {} }, Project: { relation: { data_source_id: proj.ds, dual_property: {} } } },
+    {
+      Name: { title: {} },
+      Count: { number: {} },
+      Project: { relation: { data_source_id: proj.ds, dual_property: {} } },
+    },
     uniq('QA tasks')
   );
-  const project = await mkPage({ type: 'data_source_id', data_source_id: proj.ds }, { Name: title(uniq('project')) });
+  const project = await mkPage(
+    { type: 'data_source_id', data_source_id: proj.ds },
+    { Name: title(uniq('project')) }
+  );
   const tasks: string[] = [];
   await pool(n, async (i) => {
     const t = await mkPage(
       { type: 'data_source_id', data_source_id: task.ds },
-      { Name: title('task' + i), Count: { number: (i + 1) * 10 }, Project: { relation: [{ id: project.id }] } },
+      {
+        Name: title('task' + i),
+        Count: { number: (i + 1) * 10 },
+        Project: { relation: [{ id: project.id }] },
+      },
       null,
       { fast: true }
     );
@@ -430,9 +522,15 @@ export async function dual(p: string, n: number) {
     else await sleep(1500);
   }
   await updateDs(proj.ds, {
-    properties: { Total: { rollup: { relation_property_name: revName, rollup_property_name: 'Count', function: 'sum' } } },
+    properties: {
+      Total: {
+        rollup: { relation_property_name: revName, rollup_property_name: 'Count', function: 'sum' },
+      },
+    },
   });
-  await updateDs(proj.ds, { properties: { Doubled: { formula: { expression: 'prop("Total") * 2' } } } });
+  await updateDs(proj.ds, {
+    properties: { Doubled: { formula: { expression: 'prop("Total") * 2' } } },
+  });
   const ids = await propIds(project.id);
   cv.set('pageId', project.id);
   cv.set('targetId', project.id);
@@ -470,12 +568,20 @@ export async function tree(p: string, levels: number, per: number) {
 // ---------------------------------------------------------------------------
 // Block builders and payload generators
 // ---------------------------------------------------------------------------
-export const blk = (type: string, text?: string, extra?: Record<string, NotionJson>): NotionJson => {
+export const blk = (
+  type: string,
+  text?: string,
+  extra?: Record<string, NotionJson>
+): NotionJson => {
   const o: NotionJson = { object: 'block', type };
-  o[type] = Object.assign({ rich_text: [{ type: 'text', text: { content: text || 'text' } }] }, extra || {});
+  o[type] = Object.assign(
+    { rich_text: [{ type: 'text', text: { content: text || 'text' } }] },
+    extra || {}
+  );
   return o;
 };
-export const blocks = (n: number) => Array.from({ length: n }, (_, i) => blk('paragraph', 'p' + (i + 1)));
+export const blocks = (n: number) =>
+  Array.from({ length: n }, (_, i) => blk('paragraph', 'p' + (i + 1)));
 
 export function cb(p: string, extra?: Record<string, NotionJson>, pageTitle?: string): NotionJson {
   const t = pageTitle === undefined ? uniq('QA page') : pageTitle;
@@ -490,14 +596,18 @@ export async function children(id: string): Promise<NotionJson[]> {
   const out: NotionJson[] = [];
   let cur: string | null | undefined;
   do {
-    const r = await send('GET', '/v1/blocks/' + id + '/children?page_size=100' + (cur ? '&start_cursor=' + cur : ''));
+    const r = await send(
+      'GET',
+      '/v1/blocks/' + id + '/children?page_size=100' + (cur ? '&start_cursor=' + cur : '')
+    );
     if (r.code !== 200) break;
     out.push(...r.json.results);
     cur = r.json.has_more ? r.json.next_cursor : null;
   } while (cur);
   return out;
 }
-export const childPages = async (id: string) => (await children(id)).filter((b) => b.type === 'child_page');
+export const childPages = async (id: string) =>
+  (await children(id)).filter((b) => b.type === 'child_page');
 export const childCount = async (id: string) => (await childPages(id)).length;
 
 export async function query(ds: string, body?: Record<string, NotionJson>) {
@@ -518,7 +628,8 @@ export const inQuery = (ds: string, id: string, body?: Record<string, NotionJson
 export const notInQuery = (ds: string, id: string, body?: Record<string, NotionJson>) =>
   waitFor(async () => !(await query(ds, body)).results.some((r: NotionJson) => r.id === id));
 
-export const search = (body: Record<string, NotionJson>) => withRetry(() => searchAPI.search(body as NotionJson));
+export const search = (body: Record<string, NotionJson>) =>
+  withRetry(() => searchAPI.search(body as NotionJson));
 
 export async function allItems(id: string, pid: string, ps?: number) {
   const out: NotionJson[] = [];

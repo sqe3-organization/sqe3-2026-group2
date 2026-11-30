@@ -23,7 +23,9 @@ export class CommentsHooks {
   // Postcondición: Notion no permite borrar comentarios; se archiva la página padre si es temporal.
   // En este caso solo limpiamos el registro local.
   async cleanup() {
-    Logger.info(`CommentsHooks: ${this.createdCommentIds.length} comments created (no delete endpoint available)`);
+    Logger.info(
+      `CommentsHooks: ${this.createdCommentIds.length} comments created (no delete endpoint available)`
+    );
     this.createdCommentIds = [];
   }
 }

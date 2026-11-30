@@ -36,7 +36,11 @@ export class CaseContext {
   checks: CheckResult[] = [];
   request: MainRequest;
 
-  constructor(public id: string, private readonly call: MainCall = noMainRequest, init?: Partial<Pick<MainRequest, 'body' | 'options'>>) {
+  constructor(
+    public id: string,
+    private readonly call: MainCall = noMainRequest,
+    init?: Partial<Pick<MainRequest, 'body' | 'options'>>
+  ) {
     const options: PageRequestOptions = { ...(init?.options ?? {}) };
     this.request = {
       body: init?.body ?? '{}',
@@ -71,7 +75,11 @@ const ctx = (): CaseContext => {
   return current;
 };
 
-export function startCase(id: string, call: MainCall, init?: Partial<Pick<MainRequest, 'body' | 'options'>>): CaseContext {
+export function startCase(
+  id: string,
+  call: MainCall,
+  init?: Partial<Pick<MainRequest, 'body' | 'options'>>
+): CaseContext {
   current = new CaseContext(id, call, init);
   return current;
 }
@@ -112,11 +120,19 @@ export function assertChecks() {
   const failed = c.checks.filter((x) => x.error);
   const summary = failed.map((f) => `  ✗ ${f.name}: ${f.error}`).join('\n');
   // Optional machine-readable log of every check (PAGES_CHECK_LOG=path)
-  if (process.env.PAGES_CHECK_LOG) appendFileSync(process.env.PAGES_CHECK_LOG, JSON.stringify({ id: c.id, checks: c.checks }) + '\n');
-  if (failed.length) Logger.warn(`[PagesContext] ${c.id}: ${failed.length} of ${c.checks.length} checks failed`);
+  if (process.env.PAGES_CHECK_LOG)
+    appendFileSync(
+      process.env.PAGES_CHECK_LOG,
+      JSON.stringify({ id: c.id, checks: c.checks }) + '\n'
+    );
+  if (failed.length)
+    Logger.warn(`[PagesContext] ${c.id}: ${failed.length} of ${c.checks.length} checks failed`);
   else Logger.debug(`[PagesContext] ${c.id}: ${c.checks.length} checks passed`);
   expect(c.checks.length, `${c.id} ran no checks`).toBeGreaterThan(0);
-  expect(failed.length, `${c.id}: ${failed.length} of ${c.checks.length} checks failed\n${summary}`).toBe(0);
+  expect(
+    failed.length,
+    `${c.id}: ${failed.length} of ${c.checks.length} checks failed\n${summary}`
+  ).toBe(0);
 }
 
 export function setBody(o: unknown) {

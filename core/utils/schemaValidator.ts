@@ -2,7 +2,10 @@
 import { z } from 'zod';
 
 export class SchemaValidator {
-  static validate<T>(schema: z.ZodSchema<T>, data: unknown): { success: boolean; data?: T; error?: string } {
+  static validate<T>(
+    schema: z.ZodSchema<T>,
+    data: unknown
+  ): { success: boolean; data?: T; error?: string } {
     const result = schema.safeParse(data);
     if (result.success) {
       return { success: true, data: result.data };

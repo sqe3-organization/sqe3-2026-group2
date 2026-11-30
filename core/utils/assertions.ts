@@ -139,12 +139,14 @@ export const DatabaseObjectSchema = z.object({
   icon: z.record(z.string(), z.any()).nullable().optional(),
   cover: z.record(z.string(), z.any()).nullable().optional(),
   properties: z.record(z.string(), z.any()).optional(),
-  parent: z.object({
-    type: z.string(),
-    page_id: z.string().optional(),
-    database_id: z.string().optional(),
-    workspace: z.boolean().optional(),
-  }).passthrough(),
+  parent: z
+    .object({
+      type: z.string(),
+      page_id: z.string().optional(),
+      database_id: z.string().optional(),
+      workspace: z.boolean().optional(),
+    })
+    .passthrough(),
   url: z.string().url().optional(),
   public_url: z.string().nullable().optional(),
   archived: z.boolean().optional(),
@@ -198,9 +200,10 @@ export function assertNotionErrorContract(
   assertCommonHeadersAndSla(response);
 
   const parsed = NotionErrorSchema.safeParse(response.data);
-  expect(parsed.success, `Expected Notion error schema, got: ${JSON.stringify(response.data)}`).toBe(
-    true
-  );
+  expect(
+    parsed.success,
+    `Expected Notion error schema, got: ${JSON.stringify(response.data)}`
+  ).toBe(true);
   expect(response.data.object).toBe('error');
   expect(response.data.status).toBe(expectedStatus);
   expect(response.data.code).toBe(expectedCode);
@@ -236,7 +239,9 @@ export function assertDatabaseObjectContract(
   assertCommonHeadersAndSla(response);
 
   const parsed = DatabaseObjectSchema.safeParse(response.data);
-  expect(parsed.success, `Expected Database schema, got: ${JSON.stringify(response.data)}`).toBe(true);
+  expect(parsed.success, `Expected Database schema, got: ${JSON.stringify(response.data)}`).toBe(
+    true
+  );
   expect(response.data.object).toBe('database');
   expect(response.data.id).toMatch(UUIDv4Regex);
   expect(Array.isArray(response.data.title)).toBe(true);
@@ -248,15 +253,14 @@ export function assertDatabaseObjectContract(
 /**
  * Strict Notion Search List Response Contract Validator
  */
-export function assertSearchListContract(
-  response: TimedAxiosResponse,
-  expectedStatus = 200
-): void {
+export function assertSearchListContract(response: TimedAxiosResponse, expectedStatus = 200): void {
   expect(response.status).toBe(expectedStatus);
   assertCommonHeadersAndSla(response);
 
   const parsed = PaginatedSearchListSchema.safeParse(response.data);
-  expect(parsed.success, `Expected Search list schema, got: ${JSON.stringify(response.data)}`).toBe(true);
+  expect(parsed.success, `Expected Search list schema, got: ${JSON.stringify(response.data)}`).toBe(
+    true
+  );
   expect(response.data.object).toBe('list');
   expect(Array.isArray(response.data.results)).toBe(true);
   expect(typeof response.data.has_more).toBe('boolean');
