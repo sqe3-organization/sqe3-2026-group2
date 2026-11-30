@@ -718,7 +718,10 @@ export function commonChecks(res: PageResponse, maxMs = PAGES_SLA_MS) {
 }
 
 export async function authFails(method: string, path: string, body?: unknown) {
-  const tokens = ['', 'ntn_invalid_token_000', (env('notionToken') || '').slice(0, -1)];
+  // Trim first: a secret saved with a trailing space or newline would make slice(0, -1)
+  // remove only that character and leave a VALID token (seen in CI, 200 instead of 401)
+  const realToken = (env('notionToken') || '').trim();
+  const tokens = ['', 'ntn_invalid_token_000', realToken.slice(0, -1)];
   for (const t of tokens) {
     const r = await send(method, path, body, { token: t });
     check("Invalid token '" + t.slice(0, 6) + "...' should return 401", () => {

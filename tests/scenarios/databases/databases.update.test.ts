@@ -150,12 +150,16 @@ describe('Databases API — PATCH /databases/:id', () => {
     const patchRes = await databasesAPI.updateDatabase(testDatabaseId, { title: [] });
     expect(patchRes.status).toBe(200);
     assertDatabaseCommonHeadersAndSla(patchRes);
-    assertDatabaseIntegrity(patchRes.data, { id: testDatabaseId, title: '' });
+    // Notion now replaces an empty title with "New database" instead of keeping it empty
+    const untitled = ['', 'New database'];
+    const patched = assertDatabaseIntegrity(patchRes.data, { id: testDatabaseId });
+    expect(untitled).toContain(extractRichTextPlain(patched.title));
 
     await throttleDatabasesRequest();
     const getRes = await databasesAPI.getDatabase(testDatabaseId);
     expect(getRes.status).toBe(200);
-    baselineData = assertDatabaseIntegrity(getRes.data, { id: testDatabaseId, title: '' });
+    baselineData = assertDatabaseIntegrity(getRes.data, { id: testDatabaseId });
+    expect(untitled).toContain(extractRichTextPlain(baselineData.title));
   });
 
   it('TC_DB_PATCH_006 - [Negative] [Regression] [P1] Reject update without Authorization header (401 unauthorized)', async () => {

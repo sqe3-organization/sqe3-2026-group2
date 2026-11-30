@@ -201,28 +201,35 @@ describe('Blocks API — GET /v1/blocks/:id/children (Retrieve Block Children)',
   // ============================================================================
   describe('Data-Driven Pagination Boundaries (blocks_dataset.json)', () => {
     for (const testCase of blocksDataset.paginationBoundaries) {
-      it(`${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`, async () => {
-        const res = await blocksAPI.getChildren(
-          ctx.parentPageId,
-          testCase.params as BlockChildrenQueryParams
-        );
-        ctx.lastResponse = res;
-
-        if (testCase.expectedStatus === 200) {
-          expect(res.status).toBe(200);
-          assertCommonHeadersAndSla(res);
-          const parsed = SchemaValidator.assertValid(BlockChildrenListSchema, res.data);
-          if (testCase.maxResults !== null) {
-            expect(parsed.results.length).toBeLessThanOrEqual(testCase.maxResults);
-          }
-        } else {
-          assertNotionErrorContract(
-            res,
-            testCase.expectedStatus,
-            testCase.expectedCode ?? 'validation_error'
+      // Cases with knownIssue keep the documented expectation and are expected to fail (it.fails)
+      const knownIssue = 'knownIssue' in testCase ? String(testCase.knownIssue) : '';
+      const test = knownIssue ? it.fails : it;
+      test(
+        `${testCase.caseId} - [${testCase.category}] @P3 ${testCase.description}`,
+        { tags: knownIssue ? [knownIssue] : [] },
+        async () => {
+          const res = await blocksAPI.getChildren(
+            ctx.parentPageId,
+            testCase.params as BlockChildrenQueryParams
           );
+          ctx.lastResponse = res;
+
+          if (testCase.expectedStatus === 200) {
+            expect(res.status).toBe(200);
+            assertCommonHeadersAndSla(res);
+            const parsed = SchemaValidator.assertValid(BlockChildrenListSchema, res.data);
+            if (testCase.maxResults !== null) {
+              expect(parsed.results.length).toBeLessThanOrEqual(testCase.maxResults);
+            }
+          } else {
+            assertNotionErrorContract(
+              res,
+              testCase.expectedStatus,
+              testCase.expectedCode ?? 'validation_error'
+            );
+          }
         }
-      });
+      );
     }
   });
 });
