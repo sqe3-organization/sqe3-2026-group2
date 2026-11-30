@@ -824,8 +824,8 @@ Combinations of optional parameters (for example `icon` and `cover` in the same 
 
 | Core Component | File | Unit Test File | Behaviors Covered | Owner |
 |---|---|---|---|---|
-| `RequestManager` | `core/api/RequestManager.ts` | `tests/unit/core/RequestManager.test.ts` | Singleton lifecycle & reset isolation, `clientCache` hit/miss reuse, `getDefaultClient()` config/headers/`validateStatus`, auth strategies (`bearer`, `basic` explicit/env/empty fallback, `none`), `omitNotionVersion`, custom & `null` `notionVersion`, `extraHeaders` merging, and request/response timing & `Logger.debug` interceptors (`_startTime`, `durationMs`) | Gabriel Guaman |
-| `Logger` | `core/utils/logger.ts` | `tests/unit/core/logger.test.ts` | Singleton initialization, default/`LOG_LEVEL`/`DEBUG` level resolution, default & custom `LOG_FILE_PATH`, dual synchronous multistreams, secret redaction paths (`[REDACTED]`), and `normalizeMeta` (`undefined`, object/primitive, `Error`) | Sebastián Pereyra |
+| `RequestManager` | `core/api/RequestManager.ts` | `core/api/__tests__/RequestManager.test.ts` | Singleton lifecycle & reset isolation, `clientCache` hit/miss reuse, `getDefaultClient()` config/headers/`validateStatus`, auth strategies (`bearer`, `basic` explicit/env/empty fallback, `none`), `omitNotionVersion`, custom & `null` `notionVersion`, `extraHeaders` merging, and request/response timing & `Logger.debug` interceptors (`_startTime`, `durationMs`) | Gabriel Guaman |
+| `Logger` | `core/utils/logger.ts` | `core/utils/__tests__/logger.test.ts` | Singleton initialization, default/`LOG_LEVEL`/`DEBUG` level resolution, default & custom `LOG_FILE_PATH`, dual synchronous multistreams, secret redaction paths (`[REDACTED]`), and `normalizeMeta` (`undefined`, object/primitive, `Error`) | Sebastián Pereyra |
 | `EnvConfig` | `core/utils/envConfig.ts` | `core/utils/__tests__/envConfig.test.ts` | `dotenv` loaded once, defaults, values from the environment, empty strings, integer timeout, invalid timeout rejected, missing token throws, Singleton and frozen values | Kevin Uruchi |
 | `Logger` | `core/utils/logger.ts` | <!-- TODO --> | <!-- TODO: levels, redaction --> | |
 | `LogReporter` | `core/utils/logReporter.ts` | <!-- TODO --> | <!-- TODO: NDJSON parsing, malformed lines, metrics --> | |
@@ -878,9 +878,9 @@ Requirements:
 
 1. **GenAI tool used:** Gemini (Antigravity assistant).
 2. **Input provided:** `core/utils/logger.ts`, `tsconfig.json`, `eslint.config.js`, and `.prettierrc`.
-3. **Storage:** `tests/unit/core/logger.test.ts` (`8` unit test cases: `UNIT_LOG_001` to `UNIT_LOG_008`).
+3. **Storage:** `core/utils/__tests__/logger.test.ts` (`8` unit test cases: `UNIT_LOG_001` to `UNIT_LOG_008`). Moved from `tests/unit/core/` to the `__tests__` folder of its module to follow the convention of the team, so `npm run test:unit` runs it with the rest of the unit tests.
 4. **Review and adjustments:**
-   - Updated the dynamic `import()` path inside `importLogger()` to `../../../core/utils/logger.js` to resolve `TS2835` under `tsconfig.json` (`"moduleResolution": "NodeNext"`).
+   - Updated the dynamic `import()` path inside `importLogger()` to `../logger.js` to resolve `TS2835` under `tsconfig.json` (`"moduleResolution": "NodeNext"`).
    - Added explicit typed mock parameters on `vi.fn(...)` factories for `pino` and `pino.destination` so `tsc --noEmit` with `"strict": true` validates `.mock.calls` cleanly without `any`.
    - Added `vi.resetModules()` and `process.env` restoration in `beforeEach` / `afterEach` so module-level `dotenv.config()` and `Logger.logFilePath` re-evaluate cleanly per test case.
    - Verified zero ESLint errors/warnings on `logger.test.ts` and Prettier formatting compliance.
@@ -890,14 +890,14 @@ Requirements:
 ```bash
 npm run test:unit:logger
 # Coverage requires @vitest/coverage-v8 in devDependencies:
-# npx vitest run tests/unit/core/logger.test.ts --coverage
+# npx vitest run core/utils/__tests__/logger.test.ts --coverage
 ```
 
 ##### Gabriel Marcos Guaman Ortuño — RequestManager
 
 1. **GenAI tool used:** Google Gemini (Antigravity coding assistant).
 2. **Input provided:** `core/api/RequestManager.ts`, `core/utils/envConfig.ts`, `core/utils/logger.ts`, `tsconfig.json`, and `eslint.config.js`.
-3. **Storage:** Saved at `tests/unit/core/RequestManager.test.ts` (`18` isolated unit tests: `UT_REQ_MGR_001`–`UT_REQ_MGR_018`).
+3. **Storage:** Saved at `core/api/__tests__/RequestManager.test.ts` (`18` isolated unit tests: `UT_REQ_MGR_001`–`UT_REQ_MGR_018`). Moved from `tests/unit/core/` to the `__tests__` folder of its module to follow the convention of the team, so `npm run test:unit` runs it with the rest of the unit tests.
 4. **Review and adjustments:**
    - Replaced `as any` Singleton resets with `Reflect.set(RequestManager, 'instance', undefined)` and `Reflect.get(stampedConfig, '_startTime')` to comply with ESLint `@typescript-eslint/no-explicit-any` with zero warnings.
    - Added explicit edge-branch tests (`UT_REQ_MGR_008` bearer without token, `UT_REQ_MGR_011` basic with unset env vars, `UT_REQ_MGR_018` missing HTTP `method` and missing `_startTime` fallback) so every executable line and conditional branch in `core/api/RequestManager.ts` is verified.
@@ -907,13 +907,13 @@ npm run test:unit:logger
    - `vi.spyOn(EnvConfig, 'load')` injects deterministic configuration values (`baseUrl`, `notionVersion`, `token`, `timeoutMs`) without requiring `.env` secrets.
    - `vi.spyOn(Logger, 'debug').mockImplementation(() => undefined)` prevents unit tests from writing to `logs/test-execution.log` or polluting console output.
 6. **Execution & verification:**
-   - `npx vitest run tests/unit/core/RequestManager.test.ts` -> **18 passed, 0 failed (`11ms` test time, `354ms` total)**.
+   - `npx vitest run core/api/__tests__/RequestManager.test.ts` -> **18 passed, 0 failed (`11ms` test time, `354ms` total)**.
    - `npx tsc --noEmit` -> **0 errors**.
-   - `npx eslint tests/unit/core/RequestManager.test.ts` & `npx prettier --check tests/unit/core/RequestManager.test.ts` -> **0 errors, 0 warnings**.
+   - `npx eslint core/api/__tests__/RequestManager.test.ts` & `npx prettier --check core/api/__tests__/RequestManager.test.ts` -> **0 errors, 0 warnings**.
    - *Coverage provider note:* `@vitest/coverage-v8` is not currently installed in the shared `package.json` (excluded from individual edits); manual branch-by-branch audit confirms all 6 methods and all 14 conditional branches of `core/api/RequestManager.ts` are exercised and ready for automated `--coverage` reporting once the team adds `@vitest/coverage-v8`.
 
 ```bash
-npx vitest run tests/unit/core/RequestManager.test.ts
+npx vitest run core/api/__tests__/RequestManager.test.ts
 npx tsc --noEmit
 ```
 
@@ -1128,8 +1128,8 @@ flowchart LR
 
 | Team Member | Lab 05 Contributions & Implemented Scope | Section / Item Worked On | Additional Comments & Status |
 |---|---|---|---|
-| **Gabriel Marcos Guaman Ortuño** | Tagged & organized all 6 `Users` & `OAuth` suites (`71` tests: 6 `[Smoke] [P1] [Regression]`, `[Regression] [P2]`, `[Regression] [P3]`, typed `describe` blocks); executed baseline run (`58/71` passed, `13` failed, `18.95s`); implemented 3 refactoring improvements (`429` `Retry-After` backoff in `UsersAPI`/`OAuthAPI`, deduplicated hooks + `assertSchemaSuccessContract` + failure diagnostics, placeholder-aware OAuth skip guards + live Notion `2025-09-03`/RFC 7009 & 7662 contract alignment -> `69/69` executed passed, `2` cleanly skipped, `0` failed in `16.38s`); authored 18 isolated unit tests for `RequestManager` (`tests/unit/core/RequestManager.test.ts`, `18/18` passed in `11ms`, zero HTTP calls). | `1.1.2`, `1.1.5`, `1.2.4`, `2.2.2`, `2.2.3`, `2.3`, `3.1.4`, `3.2`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`RequestManager`) | Completed — verified with Vitest (`69/69` executed scenario tests + `6/6` smoke + `18/18` unit tests), `npx tsc --noEmit`, ESLint, and Prettier. |
+| **Gabriel Marcos Guaman Ortuño** | Tagged & organized all 6 `Users` & `OAuth` suites (`71` tests: 6 `[Smoke] [P1] [Regression]`, `[Regression] [P2]`, `[Regression] [P3]`, typed `describe` blocks); executed baseline run (`58/71` passed, `13` failed, `18.95s`); implemented 3 refactoring improvements (`429` `Retry-After` backoff in `UsersAPI`/`OAuthAPI`, deduplicated hooks + `assertSchemaSuccessContract` + failure diagnostics, placeholder-aware OAuth skip guards + live Notion `2025-09-03`/RFC 7009 & 7662 contract alignment -> `69/69` executed passed, `2` cleanly skipped, `0` failed in `16.38s`); authored 18 isolated unit tests for `RequestManager` (`core/api/__tests__/RequestManager.test.ts`, `18/18` passed in `11ms`, zero HTTP calls). | `1.1.2`, `1.1.5`, `1.2.4`, `2.2.2`, `2.2.3`, `2.3`, `3.1.4`, `3.2`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`RequestManager`) | Completed — verified with Vitest (`69/69` executed scenario tests + `6/6` smoke + `18/18` unit tests), `npx tsc --noEmit`, ESLint, and Prettier. |
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
-| **Sebastián Pereyra** | • Standardized tagging (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[E2E]`, `[Smoke]`, `[Regression]`), priority rules, and Vitest execution scripts for `Databases & Search` (`1.1`, `1.2`).<br>• Documented reporting configuration and module improvement findings (`2.1`, `2.2`, `2.3`).<br>• Documented formal specification (`databases_invalid_ids.spec.md`) and automated all 15 cases of `databases_invalid_ids.csv` in `databases.data-driven.test.ts`.<br>• Implemented `databases.update.test.ts` (`PATCH` + `in_trash` soft-delete/restore), `databasesSchemas.ts`, `CustomClientOptions`/`encodeURIComponent` support in `DatabasesAPI` & `SearchAPI`, and data-integrity assertions across all suites (`3.1.3`, `3.2`, `3.3`).<br>• Created offline GenAI unit tests for `core/utils/logger.ts` (`tests/unit/core/logger.test.ts`) (`4.1`). | • Activity #1 (`1.1.1`–`1.1.3`, `1.1.5`, `1.2.2`–`1.2.4`)<br>• Activity #2 (`2.1`–`2.3` — Databases & Search)<br>• Activity #3 (`3.1.3`, `3.2`, `3.3`)<br>• Activity #4 (`4.1` — `Logger`) | Offline unit tests (`logger.test.ts`), `tsc --noEmit`, ESLint, and Prettier verified; live Notion API runs (`2.2`, `3.2`, `3.3.2`) pending `.env` credentials. |
+| **Sebastián Pereyra** | • Standardized tagging (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[E2E]`, `[Smoke]`, `[Regression]`), priority rules, and Vitest execution scripts for `Databases & Search` (`1.1`, `1.2`).<br>• Documented reporting configuration and module improvement findings (`2.1`, `2.2`, `2.3`).<br>• Documented formal specification (`databases_invalid_ids.spec.md`) and automated all 15 cases of `databases_invalid_ids.csv` in `databases.data-driven.test.ts`.<br>• Implemented `databases.update.test.ts` (`PATCH` + `in_trash` soft-delete/restore), `databasesSchemas.ts`, `CustomClientOptions`/`encodeURIComponent` support in `DatabasesAPI` & `SearchAPI`, and data-integrity assertions across all suites (`3.1.3`, `3.2`, `3.3`).<br>• Created offline GenAI unit tests for `core/utils/logger.ts` (`core/utils/__tests__/logger.test.ts`) (`4.1`). | • Activity #1 (`1.1.1`–`1.1.3`, `1.1.5`, `1.2.2`–`1.2.4`)<br>• Activity #2 (`2.1`–`2.3` — Databases & Search)<br>• Activity #3 (`3.1.3`, `3.2`, `3.3`)<br>• Activity #4 (`4.1` — `Logger`) | Offline unit tests (`logger.test.ts`), `tsc --noEmit`, ESLint, and Prettier verified; live Notion API runs (`2.2`, `3.2`, `3.3.2`) pending `.env` credentials. |
 | **Kevin Uruchi** | Reduced the Pages suite from ~228 to 95 executions (67 test cases) and fixed its stale expectations (configurable `PAGES_SLA_MS`, E2E_011 without `/v1/search`, `NOTION_UNSHARED_PAGE_ID`), going from 15 failures to `95/95` passed. Created `vitest.config.mts` with native Vitest tags for the whole team (area, type, `p1`/`p2`/`p3`, `product-bug`, `documentation-bug`, `flaky`, `unit`) and tagged every Pages test (10 smoke, 63 `p2`, 22 `p3`) with the scripts `test:pages:smoke`, `test:pages:p1p2` and `test:pages:regression`. Added the HTML (single file) and JUnit reporters in `reports/` and the v8 coverage config with `@vitest/ui` and `@vitest/coverage-v8`. Fixed 247 lint errors and 146 warnings in Pages (0 and 0 after the refactor). Calculated the Pages coverage in three levels (endpoints, weighted by test type and parameters) and reviewed the contract against Notion-Version `2026-03-11`. Wrote 18 unit tests for `EnvConfig` with GenAI (100% lines, branches and functions) and fixed the `TIMEOUT_MS` defect they found. | `1.1`, `1.1.5`, `1.2`, `1.2.4`, `2.1`, `2.2`, `2.2.2`, `2.3` (K1 to K7), `3.1.1`, `3.2`, `3.3`, `3.3.1`, `3.3.2`, `3.3.3`, `4.1` (`EnvConfig`) | Completed. Verified with Vitest (`95/95` Pages tests, `10/10` smoke, `18/18` unit tests), `npx tsc --noEmit` and ESLint (0 errors and 0 warnings in Pages). Screenshots `act3_lint.png`, `act3_maintenance.png` and `act4_unit_coverage.png` pending |

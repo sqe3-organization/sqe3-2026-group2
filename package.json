@@ -24,7 +24,7 @@
     "test:databases:e2e": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism -t \"\\[E2E\\]\"",
     "test:databases:report": "vitest run tests/scenarios/databases tests/scenarios/search --no-file-parallelism --reporter=verbose --reporter=junit --reporter=json --outputFile.junit=reports/databases-junit.xml --outputFile.json=reports/databases-report.json",
     "test:search": "vitest run tests/scenarios/search/search.test.ts",
-    "test:unit:logger": "vitest run tests/unit/core/logger.test.ts",
+    "test:unit:logger": "vitest run core/utils/__tests__/logger.test.ts",
     "lint": "eslint core main tests",
     "lint:fix": "eslint core main tests --fix",
     "format": "prettier --write \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\"",
