@@ -19,7 +19,7 @@ const titleProperty = (content: string) => ({
 const withoutIds = (message: string) =>
   String(message).replace(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi, 'ID');
 
-describe('Pages API — Stateless tests without preconditions', () => {
+describe('Pages API — Stateless tests without preconditions', { tags: ['pages'] }, () => {
   const telemetryLog: Array<{ testName: string; status: number; durationMs: number }> = [];
   let lastResponse: TimedAxiosResponse | null = null;
 
@@ -59,7 +59,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
   // 1. POST /v1/pages — body and parent validation
   // ==========================================================================
   describe('POST /v1/pages — Stateless body and parent validation', () => {
-    it('TC_PAGES_017 - [Negative] Reject malformed JSON body "{" with invalid_json (400)', async () => {
+    it('TC_PAGES_017 - [Negative] Reject malformed JSON body "{" with invalid_json (400)', { tags: ['negative', 'p3'] }, async () => {
       const res = track(await pagesAPI.createPage('{'));
 
       assertNotionErrorContract(res, 400, 'invalid_json');
@@ -67,7 +67,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
 
     it.each(['', '{"parent":{},}', 'not json'])(
       'TC_PAGES_017 - [Negative] Reject malformed JSON body variant %j (400)',
-      async (rawBody) => {
+      { tags: ['negative', 'p3'] }, async (rawBody) => {
         const res = track(await pagesAPI.createPage(rawBody));
 
         expect(res.status).toBe(400);
@@ -76,25 +76,25 @@ describe('Pages API — Stateless tests without preconditions', () => {
       }
     );
 
-    it('TC_PAGES_019 - [Negative] Reject page creation without parent (400 validation_error)', async () => {
+    it('TC_PAGES_019 - [Negative] Reject page creation without parent (400 validation_error)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(await pagesAPI.createPage({ properties: titleProperty('no parent') }));
 
       assertNotionErrorContract(res, 400, 'validation_error');
     });
 
-    it('TC_PAGES_019 - [Negative] Reject page creation with an empty parent object {} (400 validation_error)', async () => {
+    it('TC_PAGES_019 - [Negative] Reject page creation with an empty parent object {} (400 validation_error)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(await pagesAPI.createPage({ parent: {}, properties: titleProperty('empty parent') }));
 
       assertNotionErrorContract(res, 400, 'validation_error');
     });
 
-    it.each(BAD_UUIDS)('TC_PAGES_021 - [Negative] Reject invalid parent page_id %j (400 validation_error)', async (badId) => {
+    it.each(BAD_UUIDS)('TC_PAGES_021 - [Negative] Reject invalid parent page_id %j (400 validation_error)', { tags: ['negative', 'p3'] }, async (badId) => {
       const res = track(await pagesAPI.createPage({ parent: { page_id: badId }, properties: titleProperty('bad uuid') }));
 
       assertNotionErrorContract(res, 400, 'validation_error');
     });
 
-    it('TC_PAGES_022 - [Negative] Return object_not_found for a parent page that does not exist (404)', async () => {
+    it('TC_PAGES_022 - [Negative] Return object_not_found for a parent page that does not exist (404)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(
         await pagesAPI.createPage({ parent: { page_id: DataFactory.uuid() }, properties: titleProperty('ghost parent') })
       );
@@ -102,7 +102,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
       assertNotionErrorContract(res, 404, 'object_not_found');
     });
 
-    it('TC_PAGES_044 - [Boundary] Reject an empty string as parent page_id (400 validation_error)', async () => {
+    it('TC_PAGES_044 - [Boundary] Reject an empty string as parent page_id (400 validation_error)', { tags: ['boundary', 'p3'] }, async () => {
       const res = track(await pagesAPI.createPage({ parent: { page_id: '' }, properties: titleProperty('x') }));
 
       assertNotionErrorContract(res, 400, 'validation_error');
@@ -113,19 +113,19 @@ describe('Pages API — Stateless tests without preconditions', () => {
   // 2. GET /v1/pages/{page_id} — page ID validation
   // ==========================================================================
   describe('GET /v1/pages/{page_id} — Stateless page ID validation', () => {
-    it.each(BAD_UUIDS)('TC_PAGES_GET_012 - [Negative] Reject invalid page ID %j (400 validation_error)', async (badId) => {
+    it.each(BAD_UUIDS)('TC_PAGES_GET_012 - [Negative] Reject invalid page ID %j (400 validation_error)', { tags: ['negative', 'p3'] }, async (badId) => {
       const res = track(await pagesAPI.getPage(badId));
 
       assertNotionErrorContract(res, 400, 'validation_error');
     });
 
-    it('TC_PAGES_GET_013 - [Negative] Return object_not_found for a page that does not exist (404)', async () => {
+    it('TC_PAGES_GET_013 - [Negative] Return object_not_found for a page that does not exist (404)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(await pagesAPI.getPage(DataFactory.uuid()));
 
       assertNotionErrorContract(res, 404, 'object_not_found');
     });
 
-    it('TC_PAGES_GET_020 - [Boundary] Handle an empty page ID in the path without a 5xx error (400/404)', async () => {
+    it('TC_PAGES_GET_020 - [Boundary] Handle an empty page ID in the path without a 5xx error (400/404)', { tags: ['boundary', 'p3'] }, async () => {
       const res = track(await pagesAPI.getPage(''));
 
       expect([400, 404]).toContain(res.status);
@@ -141,7 +141,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
   // 3. GET /v1/pages/{page_id}/properties/{property_id} — not found checks
   // ==========================================================================
   describe('GET /v1/pages/{page_id}/properties/{property_id} — Stateless not found checks', () => {
-    it('TC_PAGES_PROP_012 - [Negative] Return object_not_found for a property of a page that does not exist (404)', async () => {
+    it('TC_PAGES_PROP_012 - [Negative] Return object_not_found for a property of a page that does not exist (404)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(await pagesAPI.getPageProperty(DataFactory.uuid(), 'title'));
 
       assertNotionErrorContract(res, 404, 'object_not_found');
@@ -149,7 +149,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
 
     it.skipIf(!UNSHARED_PAGE_ID)(
       'TC_PAGES_PROP_012 - [Negative] Return the same 404 for an unshared page as for a page that does not exist',
-      async () => {
+      { tags: ['negative', 'p2'] }, async () => {
         const missing = await pagesAPI.getPageProperty(DataFactory.uuid(), 'title');
         await sleep(350);
         const unshared = track(await pagesAPI.getPageProperty(UNSHARED_PAGE_ID, 'title'));
@@ -165,13 +165,13 @@ describe('Pages API — Stateless tests without preconditions', () => {
   // 4. PATCH /v1/pages/{page_id} — page ID validation
   // ==========================================================================
   describe('PATCH /v1/pages/{page_id} — Stateless page ID validation', () => {
-    it.each(BAD_UUIDS)('TC_PAGES_PATCH_019 - [Negative] Reject update of invalid page ID %j (400 validation_error)', async (badId) => {
+    it.each(BAD_UUIDS)('TC_PAGES_PATCH_019 - [Negative] Reject update of invalid page ID %j (400 validation_error)', { tags: ['negative', 'p3'] }, async (badId) => {
       const res = track(await pagesAPI.updatePage(badId, { properties: {} }));
 
       assertNotionErrorContract(res, 400, 'validation_error');
     });
 
-    it('TC_PAGES_PATCH_020 - [Negative] Return object_not_found when updating a page that does not exist (404)', async () => {
+    it('TC_PAGES_PATCH_020 - [Negative] Return object_not_found when updating a page that does not exist (404)', { tags: ['negative', 'p2'] }, async () => {
       const res = track(await pagesAPI.updatePage(DataFactory.uuid(), { properties: titleProperty('x') }));
 
       assertNotionErrorContract(res, 404, 'object_not_found');
@@ -179,7 +179,7 @@ describe('Pages API — Stateless tests without preconditions', () => {
 
     it.skipIf(!UNSHARED_PAGE_ID)(
       'TC_PAGES_PATCH_021 - [Negative] Return the same 404 for an unshared page as for a page that does not exist',
-      async () => {
+      { tags: ['negative', 'p2'] }, async () => {
         const body = { properties: titleProperty('x') };
         const missing = await pagesAPI.updatePage(DataFactory.uuid(), body);
         await sleep(350);

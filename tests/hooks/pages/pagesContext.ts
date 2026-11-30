@@ -4,7 +4,14 @@ import { TimedAxiosResponse } from '../../../core/api/RequestManager';
 import { Logger } from '../../../core/utils/logger';
 import { PageRequestOptions } from '../../../main/api/endpoints/pagesAPI';
 
-export type PageResponse = TimedAxiosResponse<any>;
+/**
+ * JSON returned by the Notion API. Its shape depends on the property and block type, so it stays
+ * dynamic on purpose; the Zod schemas in pagesSchemas.ts validate it at runtime.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type NotionJson = any;
+
+export type PageResponse = TimedAxiosResponse<NotionJson>;
 
 export interface MainRequest {
   body: unknown;
@@ -85,7 +92,7 @@ export function useCase(c: CaseContext) {
 }
 
 export const cv = {
-  get: (k: string): any => ctx().vars.get(k) ?? '',
+  get: (k: string): NotionJson => ctx().vars.get(k) ?? '',
   set: (k: string, v: unknown) => {
     ctx().vars.set(k, v === undefined || v === null ? '' : String(v));
   },
@@ -95,7 +102,7 @@ export function check(name: string, fn: () => void) {
   try {
     fn();
     ctx().checks.push({ name });
-  } catch (e: any) {
+  } catch (e: NotionJson) {
     ctx().checks.push({ name, error: e?.message ?? String(e) });
   }
 }

@@ -1,4 +1,4 @@
-// tests/unit/core/RequestManager.test.ts
+// core/api/__tests__/RequestManager.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios, {
   AxiosInstance,
@@ -6,9 +6,9 @@ import axios, {
   CreateAxiosDefaults,
   InternalAxiosRequestConfig,
 } from 'axios';
-import { RequestManager, TimedAxiosResponse } from '../../../core/api/RequestManager';
-import { EnvConfig } from '../../../core/utils/envConfig';
-import { Logger } from '../../../core/utils/logger';
+import { RequestManager, TimedAxiosResponse } from '../RequestManager';
+import { EnvConfig } from '../../utils/envConfig';
+import { Logger } from '../../utils/logger';
 
 vi.mock('axios', () => ({
   default: {

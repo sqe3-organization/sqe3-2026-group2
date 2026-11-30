@@ -1,4 +1,4 @@
-// tests/unit/core/logger.test.ts
+// core/utils/__tests__/logger.test.ts
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +57,7 @@ describe('Core Layer — Logger Unit Tests (core/utils/logger.ts)', () => {
   });
 
   async function importLogger() {
-    const mod = await import('../../../core/utils/logger.js');
+    const mod = await import('../logger.js');
     return mod.Logger;
   }
 
