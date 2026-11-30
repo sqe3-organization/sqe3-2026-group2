@@ -169,7 +169,7 @@ flowchart LR
 | Area | Happy Path | Negative | Boundary | Contract | E2E | Total |
 |---|---:|---:|---:|---:|---:|---:|
 | Pages | 22 | 47 | 6 | 0 (embedded) | 20 | 95 |
-| Blocks | 16 | 27 | 15 | 0 | 3 | 61 |
+| Blocks | 16 | 27 | 15 | 0 ¹ | 3 | 61 ² |
 | Databases & Search | 11 | 30 | 11 | 0 *(cross-cutting in 54)* | 2 | 54 |
 | Users & OAuth | 11 | 34 | 22 | 0 | 4 | 71 |
 | Data Sources, Comments & File Uploads | | | | | | |
@@ -953,6 +953,7 @@ Combinations of optional parameters (for example `icon` and `cover` in the same 
 | `RequestManager` | `core/api/RequestManager.ts` | `core/api/__tests__/RequestManager.test.ts` | Singleton lifecycle & reset isolation, `clientCache` hit/miss reuse, `getDefaultClient()` config/headers/`validateStatus`, auth strategies (`bearer`, `basic` explicit/env/empty fallback, `none`), `omitNotionVersion`, custom & `null` `notionVersion`, `extraHeaders` merging, and request/response timing & `Logger.debug` interceptors (`_startTime`, `durationMs`) | Gabriel Guaman |
 | `Logger` | `core/utils/logger.ts` | `core/utils/__tests__/logger.test.ts` | Singleton initialization, default/`LOG_LEVEL`/`DEBUG` level resolution, default & custom `LOG_FILE_PATH`, dual synchronous multistreams, secret redaction paths (`[REDACTED]`), and `normalizeMeta` (`undefined`, object/primitive, `Error`) | Sebastián Pereyra |
 | `EnvConfig` | `core/utils/envConfig.ts` | `core/utils/__tests__/envConfig.test.ts` | `dotenv` loaded once, defaults, values from the environment, empty strings, integer timeout, invalid timeout rejected, missing token throws, Singleton and frozen values | Kevin Uruchi |
+| `Logger` | `core/utils/logger.ts` | <!-- TODO --> | <!-- TODO: levels, redaction --> | |
 | `LogReporter` | `core/utils/logReporter.ts` | <!-- TODO --> | <!-- TODO: NDJSON parsing, malformed lines, metrics --> | |
 | `SchemaValidator` | `core/utils/schemaValidator.ts` | <!-- TODO --> | <!-- TODO: validate / assertValid --> | |
 | `DataFactory` | `core/utils/dataFactory.ts` | `tests/unit/core/dataFactory.test.ts` | `title` (prefix, 4-char padded suffix, random=0), `uuid` (v4 format, uniqueness), `text` (length, charset edges), `url`, `integer` (default range, inclusive bounds, min=max, negatives, min>max error), `pick` (membership, first/last element, no mutation, empty error) | Karen Cruz |
