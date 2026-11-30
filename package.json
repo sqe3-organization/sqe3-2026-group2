@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
     "report:logs": "tsx core/utils/logReporter.ts",
     "test:unit": "vitest run core",
     "test:unit:coverage": "vitest run core --coverage",
@@ -28,7 +28,16 @@
     "lint": "eslint core main tests",
     "lint:fix": "eslint core main tests --fix",
     "format": "prettier --write \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\"",
-    "format:check": "prettier --check \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\""
+    "format:check": "prettier --check \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\"",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:coverage": "vitest run --config vitest.unit.config.ts --coverage",
+    "test:smoke": "vitest run --testNamePattern=@smoke",
+    "test:regression": "vitest run",
+    "test:p1": "vitest run --testNamePattern=@P1",
+    "test:e2e": "vitest run --testNamePattern=\"\\[E2E\\]\"",
+    "test:blocks": "vitest run tests/scenarios/blocks",
+    "report:summary": "tsx scripts/summarizeResults.ts",
+    "typecheck": "tsc --noEmit"
   },
   "repository": {
     "type": "git",
