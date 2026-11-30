@@ -343,12 +343,16 @@ export async function dsFull(p: string) {
 let userCache: string[] | null = null;
 // NOTION_USER_ID is optional. A value that is not a UUID (for example the placeholder of .env.example)
 // is ignored and the users of the workspace are discovered through GET /v1/users
-const isNotionId = (v: string) => /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(v);
+const isNotionId = (v: string) =>
+  /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(v);
 
 export async function userIds(): Promise<string[]> {
   const fixedUser = env('userId');
   if (fixedUser && isNotionId(fixedUser)) return [fixedUser];
-  if (fixedUser) Logger.warn(`[PagesHooks] NOTION_USER_ID "${fixedUser}" is not a Notion ID, discovering users instead`);
+  if (fixedUser)
+    Logger.warn(
+      `[PagesHooks] NOTION_USER_ID "${fixedUser}" is not a Notion ID, discovering users instead`
+    );
   if (userCache) return userCache;
   let ids: string[] = [];
   const r = await send('GET', '/v1/users?page_size=100');
