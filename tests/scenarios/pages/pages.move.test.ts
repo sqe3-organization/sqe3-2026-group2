@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { startCase, cv, check, assertChecks, setBody } from '../../hooks/pages/pagesContext';
+import { Logger } from '../../../core/utils/logger';
+import { startCase, cv, check, assertChecks, setBody, type NotionJson } from '../../hooks/pages/pagesContext';
 import {
   pagesAPI,
   env,
@@ -8,12 +9,9 @@ import {
   send,
   uniq,
   createPage,
-  move,
-  trash,
   cleanupCase,
   mkPage,
   createParentPage,
-  parent,
   dsBasic,
   tree,
   blocks,
@@ -21,16 +19,15 @@ import {
   inQuery,
   commonChecks,
   authFails,
-  child,
 } from '../../hooks/pages/pagesHooks';
 
-describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditioned Page Moves', () => {
+describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditioned Page Moves', { tags: ['pages'] }, () => {
   beforeAll(() => {
     expect(env('notionToken'), 'NOTION_TOKEN must be set').toBeTruthy();
     expect(env('rootPageId'), 'NOTION_ROOT_PAGE_ID must be set').toBeTruthy();
   });
 
-  it('TC_PAGES_MOVE_001 - [Happy Path] Verify that a page can be moved under another page', async () => {
+  it('TC_PAGES_MOVE_001 - [Happy Path] Verify that a page can be moved under another page', { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_001', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -56,7 +53,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("targetId", c.id);
       setBody({ parent: { type: "page_id", page_id: p2 } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -64,11 +61,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
+    const j: NotionJson = res.data;
     const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -95,9 +90,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_002 - [Happy Path] Verify that a page can be moved into a data source', async () => {
+  it('TC_PAGES_MOVE_002 - [Happy Path] Verify that a page can be moved into a data source', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_002', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -116,7 +111,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       const d = await dsBasic(p);
       setBody({ parent: { type: "data_source_id", data_source_id: d.ds } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -124,11 +119,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -144,7 +136,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       {
         const condition = await inQuery(cv.get("dsId"), id);
         check("[Data integrity] The page should be a row of the data source", () => {
-          expect(!!condition).to.be.true;
+          expect(!!condition).toBe(true);
         });
       }
     } catch (err) {
@@ -157,9 +149,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_004 - [Happy Path] Verify that id, url, creator, icon, cover and blocks stay unchanged after a move', async () => {
+  it('TC_PAGES_MOVE_004 - [Happy Path] Verify that id, url, creator, icon, cover and blocks stay unchanged after a move', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_004', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -202,7 +194,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       );
       setBody({ parent: { type: "page_id", page_id: p2 } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -210,11 +202,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -241,7 +230,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
         expect(j.cover).to.eql(s.cover);
       });
       check("last_edited_time should be updated", () => {
-        expect(!!(new Date(j.last_edited_time) >= new Date(s.lt))).to.be.true;
+        expect(!!(new Date(j.last_edited_time) >= new Date(s.lt))).toBe(true);
       });
       {
         const actual = (await children(id)).length;
@@ -260,9 +249,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_005 - [Happy Path] Verify that child pages move together with the page', async () => {
+  it('TC_PAGES_MOVE_005 - [Happy Path] Verify that child pages move together with the page', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_005', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -297,7 +286,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("extra", JSON.stringify([k1.id, k2.id]));
       setBody({ parent: { type: "page_id", page_id: p2 } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -305,11 +294,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -335,9 +321,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_010 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', async () => {
+  it('TC_PAGES_MOVE_010 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_010', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options), { options: { token: 'ntn_invalid_token_000' } });
 
     // PRECONDITIONS
@@ -363,7 +349,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("targetId", c.id);
       setBody({ parent: { type: "page_id", page_id: p2 } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -371,11 +357,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
     const p = cv.get("parentPageId");
     const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 401", () => {
@@ -386,7 +370,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
         expect(errorBody.object).to.eql("error");
         expect(errorBody.status).to.eql(401);
         expect(errorBody.code).to.eql("unauthorized");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       await authFails("POST", "/v1/pages/" + id + "/move", { parent: { type: "page_id", page_id: p2 } });
       if (env("revokedToken")) {
@@ -416,9 +400,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_013 - [Negative] Verify that a missing or empty parent is rejected with validation_error', async () => {
+  it('TC_PAGES_MOVE_013 - [Negative] Verify that a missing or empty parent is rejected with validation_error', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_013', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -444,7 +428,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("targetId", c.id);
       setBody({});
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -452,11 +436,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
     const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 400", () => {
@@ -467,7 +448,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
         expect(errorBody.object).to.eql("error");
         expect(errorBody.status).to.eql(400);
         expect(errorBody.code).to.eql("validation_error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       for (const b of [{ parent: {} }, { parent: null }]) {
         const r = await send("POST", "/v1/pages/" + id + "/move", b);
@@ -491,9 +472,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_014 - [Negative] Verify that a database_id parent is rejected with validation_error', async () => {
+  it('TC_PAGES_MOVE_014 - [Negative] Verify that a database_id parent is rejected with validation_error', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_014', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -512,7 +493,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       const d = await dsBasic(p);
       setBody({ parent: { type: "database_id", database_id: d.db } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -520,11 +501,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
     const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 400", () => {
@@ -535,7 +513,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
         expect(errorBody.object).to.eql("error");
         expect(errorBody.status).to.eql(400);
         expect(errorBody.code).to.eql("validation_error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       const g = await send("GET", `${pagesPath}/${id}`, null);
       check("[Data integrity] The page should stay in its original parent", () => {
@@ -551,9 +529,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_021 - [Negative] Verify that a page cannot be moved into itself', async () => {
+  it('TC_PAGES_MOVE_021 - [Negative] Verify that a page cannot be moved into itself', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_021', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -579,7 +557,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("targetId", c.id);
       setBody({ parent: { type: "page_id", page_id: c.id } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -587,11 +565,8 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
     const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be one of the expected codes", () => {
@@ -600,7 +575,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       check("Response body should be a Notion error", () => {
         const errorBody = res.data;
         expect(errorBody.object).to.eql("error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       const g = await send("GET", `${pagesPath}/${id}`, null);
       check("[Data integrity] The page should stay in its original parent", () => {
@@ -616,9 +591,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_022 - [Negative] Verify that a page cannot be moved into one of its descendants', async () => {
+  it('TC_PAGES_MOVE_022 - [Negative] Verify that a page cannot be moved into one of its descendants', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_022', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -630,7 +605,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       cv.set("extra", JSON.stringify(t.all));
       setBody({ parent: { type: "page_id", page_id: t.all[1].id } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -638,11 +613,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be one of the expected codes", () => {
@@ -651,7 +622,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       check("Response body should be a Notion error", () => {
         const errorBody = res.data;
         expect(errorBody.object).to.eql("error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       const all = JSON.parse(cv.get("extra"));
       const r = await send("POST", "/v1/pages/" + id + "/move", {
@@ -676,9 +647,9 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_MOVE_023 - [Negative] Verify that a page in the trash cannot be moved', async () => {
+  it('TC_PAGES_MOVE_023 - [Negative] Verify that a page in the trash cannot be moved', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_MOVE_023', (req) => pagesAPI.movePage(cv.get('pageId'), req.body, req.options));
 
     // PRECONDITIONS
@@ -705,7 +676,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       await send("PATCH", `${pagesPath}/${c.id}`, { in_trash: true });
       setBody({ parent: { type: "page_id", page_id: p2 } });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -713,11 +684,6 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
-    const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be one of the expected codes", () => {
@@ -726,7 +692,7 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
       check("Response body should be a Notion error", () => {
         const errorBody = res.data;
         expect(errorBody.object).to.eql("error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
     } catch (err) {
       check("Test script should finish without errors", () => {
@@ -738,6 +704,6 @@ describe('Activity #6 — Suite 04: POST /v1/pages/{page_id}/move — Preconditi
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
 });

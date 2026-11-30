@@ -10,7 +10,7 @@ import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
 import { PageObjectSchema, PropertyItemSchema } from '../../../main/api/resources/schemas/pagesSchemas';
-import { CaseContext, PageResponse, check, cv, track, useCase } from './pagesContext';
+import { CaseContext, PageResponse, check, cv, track, useCase, type NotionJson } from './pagesContext';
 
 export const pagesAPI = new PagesAPI();
 const databasesAPI = new DatabasesAPI();
@@ -52,7 +52,7 @@ export interface SendOptions {
 
 export interface SendResult {
   code: number;
-  json: any;
+  json: NotionJson;
   error?: string;
   headers: { get: (name: string) => string | null };
   ms: number;
@@ -207,7 +207,7 @@ export async function cleanupCase(c?: CaseContext) {
 // ---------------------------------------------------------------------------
 const title = (content: string) => ({ title: [{ type: 'text', text: { content } }] });
 
-export async function mkPage(parentRef: any, props: any, extra?: any, o?: SendOptions): Promise<any> {
+export async function mkPage(parentRef: NotionJson, props: NotionJson, extra?: NotionJson, o?: SendOptions): Promise<NotionJson> {
   const r = await createPage(Object.assign({ parent: parentRef, properties: props }, extra || {}), o);
   if (r.code !== 200) Logger.error('[PagesHooks] mkPage failed', { code: r.code, body: r.json });
   return r.json || {};
@@ -228,7 +228,7 @@ export async function parent(): Promise<string> {
   return j.id;
 }
 
-export async function mkDb(p: string, props: any, name?: string) {
+export async function mkDb(p: string, props: NotionJson, name?: string) {
   const r = await withRetry(() =>
     databasesAPI.createDatabase({
       parent: { type: 'page_id', page_id: p },
@@ -246,7 +246,7 @@ export async function mkDb(p: string, props: any, name?: string) {
 
 export const updateDs = (ds: string, body: unknown) => withRetry(() => dataSourcesAPI.updateDataSource(ds, body));
 
-export const basicProps = (): Record<string, any> => ({
+export const basicProps = (): Record<string, NotionJson> => ({
   Name: { title: {} },
   Notes: { rich_text: {} },
   Count: { number: {} },
@@ -294,7 +294,7 @@ export async function userIds(): Promise<string[]> {
   if (userCache) return userCache;
   let ids: string[] = [];
   const r = await send('GET', '/v1/users?page_size=100');
-  if (r.code === 200 && r.json) ids = (r.json.results || []).filter((u: any) => u.type === 'person').map((u: any) => u.id);
+  if (r.code === 200 && r.json) ids = (r.json.results || []).filter((u: NotionJson) => u.type === 'person').map((u: NotionJson) => u.id);
   if (!ids.length) {
     const m = await send('GET', '/v1/users/me');
     if (m.code === 200 && m.json?.id) ids = [m.json.id];
@@ -305,7 +305,7 @@ export async function userIds(): Promise<string[]> {
 
 export function fullRowProps(userId?: string, relId?: string) {
   const name = uniq('QA row');
-  const props: Record<string, any> = {
+  const props: Record<string, NotionJson> = {
     Name: title(name),
     Notes: { rich_text: [{ type: 'text', text: { content: 'some notes' } }] },
     Count: { number: 42 },
@@ -318,7 +318,7 @@ export function fullRowProps(userId?: string, relId?: string) {
     Phone: { phone_number: '+59170000000' },
     Files: { files: [{ name: 'f.png', type: 'external', external: { url: 'https://example.com/f.png' } }] },
   };
-  const expected: Record<string, any> = {
+  const expected: Record<string, NotionJson> = {
     Name: name,
     Notes: 'some notes',
     Count: 42,
@@ -363,7 +363,7 @@ export async function fullPrep(p: string) {
   return { d, rr, ids, fp };
 }
 
-export async function basicRow(p: string, extraProps?: Record<string, any>) {
+export async function basicRow(p: string, extraProps?: Record<string, NotionJson>) {
   const d = await dsBasic(p);
   const name = uniq('QA row');
   const row = await mkPage(
@@ -470,14 +470,14 @@ export async function tree(p: string, levels: number, per: number) {
 // ---------------------------------------------------------------------------
 // Block builders and payload generators
 // ---------------------------------------------------------------------------
-export const blk = (type: string, text?: string, extra?: Record<string, any>): any => {
-  const o: any = { object: 'block', type };
+export const blk = (type: string, text?: string, extra?: Record<string, NotionJson>): NotionJson => {
+  const o: NotionJson = { object: 'block', type };
   o[type] = Object.assign({ rich_text: [{ type: 'text', text: { content: text || 'text' } }] }, extra || {});
   return o;
 };
 export const blocks = (n: number) => Array.from({ length: n }, (_, i) => blk('paragraph', 'p' + (i + 1)));
 
-export function cb(p: string, extra?: Record<string, any>, pageTitle?: string): any {
+export function cb(p: string, extra?: Record<string, NotionJson>, pageTitle?: string): NotionJson {
   const t = pageTitle === undefined ? uniq('QA page') : pageTitle;
   cv.set('pageTitle', t);
   return Object.assign({ parent: { page_id: p }, properties: { title: title(t) } }, extra || {});
@@ -486,8 +486,8 @@ export function cb(p: string, extra?: Record<string, any>, pageTitle?: string): 
 // ---------------------------------------------------------------------------
 // Readers used by the data integrity checks
 // ---------------------------------------------------------------------------
-export async function children(id: string): Promise<any[]> {
-  const out: any[] = [];
+export async function children(id: string): Promise<NotionJson[]> {
+  const out: NotionJson[] = [];
   let cur: string | null | undefined;
   do {
     const r = await send('GET', '/v1/blocks/' + id + '/children?page_size=100' + (cur ? '&start_cursor=' + cur : ''));
@@ -500,11 +500,11 @@ export async function children(id: string): Promise<any[]> {
 export const childPages = async (id: string) => (await children(id)).filter((b) => b.type === 'child_page');
 export const childCount = async (id: string) => (await childPages(id)).length;
 
-export async function query(ds: string, body?: Record<string, any>) {
-  const out: any[] = [];
+export async function query(ds: string, body?: Record<string, NotionJson>) {
+  const out: NotionJson[] = [];
   let cur: string | null | undefined;
   do {
-    const b: Record<string, any> = Object.assign({ page_size: 100 }, body || {});
+    const b: Record<string, NotionJson> = Object.assign({ page_size: 100 }, body || {});
     if (cur) b.start_cursor = cur;
     const r = await withRetry(() => dataSourcesAPI.queryDataSource(ds, b));
     if (r.code !== 200) return { code: r.code, results: out, json: r.json };
@@ -513,15 +513,15 @@ export async function query(ds: string, body?: Record<string, any>) {
   } while (cur);
   return { code: 200, results: out };
 }
-export const inQuery = (ds: string, id: string, body?: Record<string, any>) =>
-  waitFor(async () => (await query(ds, body)).results.some((r: any) => r.id === id));
-export const notInQuery = (ds: string, id: string, body?: Record<string, any>) =>
-  waitFor(async () => !(await query(ds, body)).results.some((r: any) => r.id === id));
+export const inQuery = (ds: string, id: string, body?: Record<string, NotionJson>) =>
+  waitFor(async () => (await query(ds, body)).results.some((r: NotionJson) => r.id === id));
+export const notInQuery = (ds: string, id: string, body?: Record<string, NotionJson>) =>
+  waitFor(async () => !(await query(ds, body)).results.some((r: NotionJson) => r.id === id));
 
-export const search = (body: Record<string, any>) => withRetry(() => searchAPI.search(body as any));
+export const search = (body: Record<string, NotionJson>) => withRetry(() => searchAPI.search(body as NotionJson));
 
 export async function allItems(id: string, pid: string, ps?: number) {
-  const out: any[] = [];
+  const out: NotionJson[] = [];
   let cur: string | null | undefined;
   let pages = 0;
   do {
@@ -542,27 +542,27 @@ export async function propIds(id: string): Promise<Record<string, string>> {
   return m;
 }
 
-export function val(p: any): any {
+export function val(p: NotionJson): NotionJson {
   if (!p) return undefined;
   switch (p.type) {
     case 'title':
-      return p.title.map((t: any) => t.plain_text).join('');
+      return p.title.map((t: NotionJson) => t.plain_text).join('');
     case 'rich_text':
-      return p.rich_text.map((t: any) => t.plain_text).join('');
+      return p.rich_text.map((t: NotionJson) => t.plain_text).join('');
     case 'select':
       return p.select ? p.select.name : null;
     case 'status':
       return p.status ? p.status.name : null;
     case 'multi_select':
-      return p.multi_select.map((o: any) => o.name);
+      return p.multi_select.map((o: NotionJson) => o.name);
     case 'date':
       return p.date ? p.date.start : null;
     case 'people':
-      return p.people.map((u: any) => u.id);
+      return p.people.map((u: NotionJson) => u.id);
     case 'files':
-      return p.files.map((f: any) => f.name);
+      return p.files.map((f: NotionJson) => f.name);
     case 'relation':
-      return p.relation.map((r: any) => r.id);
+      return p.relation.map((r: NotionJson) => r.id);
     default:
       return p[p.type];
   }
@@ -632,7 +632,7 @@ export async function parent2(): Promise<string> {
   return j.id;
 }
 
-export async function child(p: string, pageTitle?: string, extra?: Record<string, any>) {
+export async function child(p: string, pageTitle?: string, extra?: Record<string, NotionJson>) {
   const j = await mkPage({ page_id: p }, { title: tp(pageTitle || uniq('QA page')) }, extra);
   cv.set('pageId', j.id);
   cv.set('targetId', j.id);
@@ -651,11 +651,11 @@ export function chk(r: SendResult, code: number, ec: string | null, label: strin
 export const eq = (a: unknown, b: unknown, msg: string) => check(msg, () => expect(a).to.eql(b));
 export const ok = (c: unknown, msg: string) => check(msg, () => expect(!!c).to.be.true);
 
-export function pageOk(j: any, label = 'Response') {
+export function pageOk(j: NotionJson, label = 'Response') {
   check(`${label} body should be a page object`, () => {
     expect(j.object).to.eql('page');
     expect(j.id).to.match(UUID);
-    expect(j.in_trash).to.be.false;
+    expect(j.in_trash).toBe(false);
   });
   check(`${label} should contain the metadata fields`, () => {
     expect(new Date(j.created_time).toISOString()).to.eql(j.created_time);

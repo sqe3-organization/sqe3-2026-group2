@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { startFlow, beginStep, cv, check, assertChecks, track } from '../../hooks/pages/pagesContext';
+import { startFlow, beginStep, cv, check, assertChecks, track, type NotionJson } from '../../hooks/pages/pagesContext';
 import {
   env,
   CASE_TIMEOUT_MS,
@@ -9,7 +9,6 @@ import {
   prop,
   patch,
   move,
-  trash,
   cleanupCase,
   parent,
   mkDb,
@@ -54,19 +53,19 @@ function useFlow(id: string) {
   return holder;
 }
 
-const titleOf = (page: any) => val(page.properties.title ?? page.properties.Name);
+const titleOf = (page: NotionJson) => val(page.properties.title ?? page.properties.Name);
 
-describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
+describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pages'] }, () => {
   // ==========================================================================
   // TC_E2E_001 — Create a row with every property type and read it back
   // ==========================================================================
   describe('TC_E2E_001 — Full lifecycle of a data source row: create and read', () => {
     const h = useFlow('TC_E2E_001');
-    const s: { p: string; ds: string; props: any; expected: Record<string, any>; rowId: string } = {
+    const s: { p: string; ds: string; props: NotionJson; expected: Record<string, NotionJson>; rowId: string } = {
       p: '', ds: '', props: {}, expected: {}, rowId: '',
     };
 
-    it('TC_E2E_001_Step1 - Create a database whose data source has every writable property type', async () => {
+    it('TC_E2E_001_Step1 - Create a database whose data source has every writable property type', { tags: ['e2e', 'p1'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_001_Step1');
       s.p = await parent();
       const f = await fullPrep(s.p);
@@ -78,9 +77,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
         expect(Object.keys(s.expected).length).to.be.at.least(11)
       );
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_001_Step2 - POST /v1/pages with all properties and compare the response with the request', async () => {
+    it('TC_E2E_001_Step2 - POST /v1/pages with all properties and compare the response with the request', { tags: ['e2e', 'p1'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_001_Step2');
       const r = await send('POST', '/v1/pages', { parent: DSP(s.ds), properties: s.props });
       stepOk(r, 200, 'Create');
@@ -90,9 +89,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       for (const k of Object.keys(s.expected))
         eq(val(r.json?.properties[k]), s.expected[k], `[Create] Property ${k} should match the value sent`);
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_001_Step3 - GET /v1/pages/{id} and compare each value with the request (data integrity)', async () => {
+    it('TC_E2E_001_Step3 - GET /v1/pages/{id} and compare each value with the request (data integrity)', { tags: ['e2e', 'p1'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_001_Step3');
       const g = await getp(s.rowId);
       stepOk(g, 200, 'GET');
@@ -101,7 +100,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       for (const k of Object.keys(s.expected))
         eq(val(g.json?.properties[k]), s.expected[k], `[Data integrity] GET property ${k} should match the value sent`);
       assertChecks();
-    }, T);
+    });
   });
 
   // ==========================================================================
@@ -120,7 +119,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       },
     };
 
-    it('TC_E2E_002_Step1 - Create a full row and snapshot last_edited_time', async () => {
+    it('TC_E2E_002_Step1 - Create a full row and snapshot last_edited_time', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_002_Step1');
       const p = await parent();
       const f = await fullRow(p);
@@ -130,9 +129,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       stepOk(g, 200, 'GET before the update');
       s.before = g.json?.last_edited_time;
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_002_Step2 - PATCH number, select and date', async () => {
+    it('TC_E2E_002_Step2 - PATCH number, select and date', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_002_Step2');
       const u = await patch(s.rowId, {
         properties: { Count: { number: 77 }, Choice: { select: { name: 'Opt2' } }, When: { date: { start: '2026-12-01' } } },
@@ -142,9 +141,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       s.ids = { Count: u.json?.properties?.Count?.id, Choice: u.json?.properties?.Choice?.id, When: u.json?.properties?.When?.id };
       ok(new Date(u.json?.last_edited_time) >= new Date(s.before), 'last_edited_time should not go back');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_002_Step3 - GET /v1/pages/{id} returns the new values', async () => {
+    it('TC_E2E_002_Step3 - GET /v1/pages/{id} returns the new values', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_002_Step3');
       const g = await getp(s.rowId);
       stepOk(g, 200, 'GET');
@@ -152,9 +151,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       eq(g.json?.properties?.Choice?.select?.name, 'Opt2', '[Data integrity] GET Choice');
       eq(g.json?.properties?.When?.date?.start, '2026-12-01', '[Data integrity] GET When');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_002_Step4 - GET /v1/pages/{id}/properties/{property_id} returns the new values', async () => {
+    it('TC_E2E_002_Step4 - GET /v1/pages/{id}/properties/{property_id} returns the new values', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_002_Step4');
       const a = await prop(s.rowId, s.ids.Count);
       stepOk(a, 200, 'Property item Count');
@@ -166,9 +165,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       stepOk(c, 200, 'Property item When');
       eq(c.json?.date?.start, '2026-12-01', '[Data integrity] Property item When');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_003_Step1 - Query the data source with a filter on the three updated values', async () => {
+    it('TC_E2E_003_Step1 - Query the data source with a filter on the three updated values', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_003_Step1');
       const first = await send('POST', `/v1/data_sources/${s.ds}/query`, filter);
       stepOk(first, 200, 'Query');
@@ -176,7 +175,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
         expect(first.json?.object).to.eql('list');
         expect(first.json?.results).to.be.an('array');
       });
-      let rs: any[] = [];
+      let rs: NotionJson[] = [];
       const found = await waitFor(
         async () => {
           rs = (await query(s.ds, filter)).results;
@@ -187,7 +186,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       );
       ok(found, '[Data integrity] The query should return exactly the updated page (allowing for the indexing delay)');
       assertChecks();
-    }, T);
+    });
   });
 
   // ==========================================================================
@@ -195,9 +194,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
   // ==========================================================================
   describe('TC_E2E_004 — Trash and restore without data loss', () => {
     const h = useFlow('TC_E2E_004');
-    const s = { rowId: '', ds: '', expected: {} as Record<string, any> };
+    const s = { rowId: '', ds: '', expected: {} as Record<string, NotionJson> };
 
-    it('TC_E2E_004_Step1 - Create a row with known properties and 3 blocks', async () => {
+    it('TC_E2E_004_Step1 - Create a row with known properties and 3 blocks', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_004_Step1');
       const p = await parent();
       const f = await fullRow(p);
@@ -207,9 +206,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       const a = await send('PATCH', `/v1/blocks/${s.rowId}/children`, { children: blocks(3) });
       stepOk(a, 200, 'Append 3 blocks');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_004_Step2 - PATCH in_trash true, GET the page and check it is absent from the query', async () => {
+    it('TC_E2E_004_Step2 - PATCH in_trash true, GET the page and check it is absent from the query', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_004_Step2');
       const r = await patch(s.rowId, { in_trash: true });
       stepOk(r, 200, '[Trash] PATCH');
@@ -219,9 +218,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       eq(g.json?.in_trash, true, '[Trash] GET in_trash should be true');
       ok(await notInQuery(s.ds, s.rowId), '[Trash] The page should not appear in the query');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_004_Step3 - PATCH in_trash false and compare properties, blocks and query with the snapshot', async () => {
+    it('TC_E2E_004_Step3 - PATCH in_trash false and compare properties, blocks and query with the snapshot', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_004_Step3');
       const r = await patch(s.rowId, { in_trash: false });
       stepOk(r, 200, '[Restore] PATCH');
@@ -233,7 +232,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       eq((await children(s.rowId)).length, 3, '[Data integrity] The 3 blocks should be intact');
       ok(await inQuery(s.ds, s.rowId), '[Restore] The page should be back in the query');
       assertChecks();
-    }, T);
+    });
   });
 
   // ==========================================================================
@@ -241,7 +240,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
   // ==========================================================================
   describe('TC_E2E_006 — Move through every parent type', () => {
     const h = useFlow('TC_E2E_006');
-    const s: any = { p: '', p2: '', dsA: '', dsB: '', id: '', snap: {}, prev: '', title: '' };
+    const s: NotionJson = { p: '', p2: '', dsA: '', dsB: '', id: '', snap: {}, prev: '', title: '' };
 
     const verifyAfterMove = async (step: number, type: string, parentId: string) => {
       const g = await getp(s.id);
@@ -261,7 +260,7 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       return g.json;
     };
 
-    it('TC_E2E_006_Step1 - Create two parent pages, two data sources and a page under parent A', async () => {
+    it('TC_E2E_006_Step1 - Create two parent pages, two data sources and a page under parent A', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_006_Step1');
       s.p = await parent();
       s.p2 = await parent2();
@@ -281,38 +280,38 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       s.snap = { url: r.json?.url, cb: r.json?.created_by?.id, icon: r.json?.icon, cover: r.json?.cover };
       s.prev = r.json?.last_edited_time;
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_006_Step2 - Move to parent B', async () => {
+    it('TC_E2E_006_Step2 - Move to parent B', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_006_Step2');
       stepOk(await move(s.id, PARENT(s.p2)), 200, 'Move 1');
       await verifyAfterMove(1, 'page_id', s.p2);
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_006_Step3 - Move to data source A', async () => {
+    it('TC_E2E_006_Step3 - Move to data source A', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_006_Step3');
       stepOk(await move(s.id, DSP(s.dsA)), 200, 'Move 2');
       await verifyAfterMove(2, 'data_source_id', s.dsA);
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_006_Step4 - Set Count and move to data source B with a different schema', async () => {
+    it('TC_E2E_006_Step4 - Set Count and move to data source B with a different schema', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_006_Step4');
       stepOk(await patch(s.id, { properties: { Count: { number: 5 } } }), 200, 'Setting Count before the move');
       stepOk(await move(s.id, DSP(s.dsB)), 200, 'Move 3');
       const g = await verifyAfterMove(3, 'data_source_id', s.dsB);
       eq(g.properties?.Count?.number, 5, 'Count (same name and type) should be kept in the second data source');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_006_Step5 - Move back to parent A and keep only title', async () => {
+    it('TC_E2E_006_Step5 - Move back to parent A and keep only title', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_006_Step5');
       stepOk(await move(s.id, PARENT(s.p)), 200, 'Move 4');
       const g = await verifyAfterMove(4, 'page_id', s.p);
       eq(Object.keys(g.properties), ['title'], 'Only title should remain on a page parent');
       assertChecks();
-    }, T);
+    });
   });
 
   // ==========================================================================
@@ -320,12 +319,12 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
   // ==========================================================================
   describe('TC_E2E_011 — Errors leave no side effects', () => {
     const h = useFlow('TC_E2E_011');
-    const s: any = { p: '', title: '', id: '' };
+    const s: NotionJson = { p: '', title: '', id: '' };
     // Pages with this title under the parent. Read through the block children because
     // /v1/search is eventually consistent and can take more than 20 s to index a new page
-    const find = async () => (await childPages(s.p)).filter((b: any) => b.child_page?.title === s.title);
+    const find = async () => (await childPages(s.p)).filter((b: NotionJson) => b.child_page?.title === s.title);
 
-    it('TC_E2E_011_Step1 - Create with an invalid token is rejected and creates nothing', async () => {
+    it('TC_E2E_011_Step1 - Create with an invalid token is rejected and creates nothing', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_011_Step1');
       s.p = await parent();
       const body = cb(s.p);
@@ -334,18 +333,18 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       chk(r, 401, 'unauthorized', 'Create with an invalid token should return 401');
       eq((await childPages(s.p)).length, 0, '[Data integrity] The failed create should not create a page');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_011_Step2 - Resend with the valid token and find exactly one page with that title', async () => {
+    it('TC_E2E_011_Step2 - Resend with the valid token and find exactly one page with that title', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_011_Step2');
       const r = await send('POST', '/v1/pages', { parent: { page_id: s.p }, properties: { title: tp(s.title) } });
       stepOk(r, 200, 'Resending with a valid token');
       s.id = r.json?.id;
       ok(await waitFor(async () => (await find()).length === 1), 'Exactly one page with that title should exist under the parent');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_011_Step3 - Invalid block, invalid property and invalid destination are rejected', async () => {
+    it('TC_E2E_011_Step3 - Invalid block, invalid property and invalid destination are rejected', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_011_Step3');
       const b1 = await send('POST', '/v1/pages', {
         parent: { page_id: s.p },
@@ -356,9 +355,9 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       chk(await patch(s.id, { properties: { Bogus: { number: 1 } } }), 400, 'validation_error', 'Update with an invalid property should return 400');
       chk(await move(s.id, PARENT('abc')), 400, 'validation_error', 'Move to an invalid destination should return 400');
       assertChecks();
-    }, T);
+    });
 
-    it('TC_E2E_011_Step4 - GET the page and search: no new page, no changed property, no changed parent', async () => {
+    it('TC_E2E_011_Step4 - GET the page and search: no new page, no changed property, no changed parent', { tags: ['e2e', 'p2'], timeout: T }, async () => {
       beginStep(h.flow, 'TC_E2E_011_Step4');
       const g = await getp(s.id);
       stepOk(g, 200, 'GET');
@@ -366,6 +365,6 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', () => {
       eq(nodash(g.json?.parent?.page_id), nodash(s.p), '[Data integrity] The parent should be unchanged');
       eq(await childCount(s.p), 1, '[Data integrity] Only one page should exist under the parent');
       assertChecks();
-    }, T);
+    });
   });
 });

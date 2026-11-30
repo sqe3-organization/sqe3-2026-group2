@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { startCase, cv, check, assertChecks } from '../../hooks/pages/pagesContext';
+import { Logger } from '../../../core/utils/logger';
+import { startCase, cv, check, assertChecks, type NotionJson } from '../../hooks/pages/pagesContext';
 import {
   pagesAPI,
   env,
@@ -7,11 +8,9 @@ import {
   pagesPath,
   send,
   createPage,
-  trash,
   cleanupCase,
   mkPage,
   createParentPage,
-  parent,
   mkDb,
   fullRow,
   relPage,
@@ -22,13 +21,13 @@ import {
   authFails,
 } from '../../hooks/pages/pagesHooks';
 
-describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property_id} — Preconditioned Property Items', () => {
+describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property_id} — Preconditioned Property Items', { tags: ['pages'] }, () => {
   beforeAll(() => {
     expect(env('notionToken'), 'NOTION_TOKEN must be set').toBeTruthy();
     expect(env('rootPageId'), 'NOTION_ROOT_PAGE_ID must be set').toBeTruthy();
   });
 
-  it('TC_PAGES_PROP_001 - [Happy Path] Verify that simple property types can be retrieved as property_item', async () => {
+  it('TC_PAGES_PROP_001 - [Happy Path] Verify that simple property types can be retrieved as property_item', { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_001', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -40,7 +39,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("propId", m.Count);
       cv.set("extra", JSON.stringify(m));
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -48,11 +47,8 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -71,7 +67,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
         expectPropertyItemSchema(j);
       });
       const m = JSON.parse(cv.get("extra"));
-      const types: any = {
+      const types: NotionJson = {
         Count: "number",
         Done: "checkbox",
         Choice: "select",
@@ -105,9 +101,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_002 - [Happy Path] Verify that paginated property types are returned as a list', async () => {
+  it('TC_PAGES_PROP_002 - [Happy Path] Verify that paginated property types are returned as a list', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_002', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -119,7 +115,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("propId", m.Name);
       cv.set("extra", JSON.stringify(m));
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -127,11 +123,8 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -168,9 +161,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_003 - [Happy Path] Verify that a relation with more than 25 references can be read completely through next_cursor', async () => {
+  it('TC_PAGES_PROP_003 - [Happy Path] Verify that a relation with more than 25 references can be read completely through next_cursor', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_003', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), cv.get('qs'), req.options));
 
     // PRECONDITIONS
@@ -181,7 +174,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("propId", r.propId);
       cv.set("qs", "page_size=10");
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -189,11 +182,8 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -210,7 +200,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
         expect(all.items.length).to.eql(30);
       });
       check("There should be no duplicates", () => {
-        expect(new Set(all.items.map((x: any) => x.relation.id)).size).to.eql(30);
+        expect(new Set(all.items.map((x: NotionJson) => x.relation.id)).size).to.eql(30);
       });
       check("Three pages of 10 expected", () => {
         expect(all.pages).to.eql(3);
@@ -225,9 +215,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_004 - [Happy Path] Verify that formula properties return the correct result type', async () => {
+  it('TC_PAGES_PROP_004 - [Happy Path] Verify that formula properties return the correct result type', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_004', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -252,7 +242,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("propId", m.Fnum);
       cv.set("extra", JSON.stringify(m));
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -260,11 +250,8 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -305,9 +292,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_009 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', async () => {
+  it('TC_PAGES_PROP_009 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_009', (req) => pagesAPI.getPageProperty(cv.get('pageId'), 'title', undefined, req.options), { options: { token: 'ntn_invalid_token_000' } });
 
     // PRECONDITIONS
@@ -324,7 +311,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("pageId", createdPage100.id);
       cv.set("targetId", createdPage100.id);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -332,11 +319,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 401", () => {
@@ -347,7 +330,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
         expect(errorBody.object).to.eql("error");
         expect(errorBody.status).to.eql(401);
         expect(errorBody.code).to.eql("unauthorized");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       await authFails("GET", "/v1/pages/" + id + "/properties/title");
       if (env("revokedToken")) {
@@ -370,9 +353,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_013 - [Negative] Verify that a property that does not exist on the page returns 404', async () => {
+  it('TC_PAGES_PROP_013 - [Negative] Verify that a property that does not exist on the page returns 404', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_013', (req) => pagesAPI.getPageProperty(cv.get('pageId'), 'zzzz', undefined, req.options));
 
     // PRECONDITIONS
@@ -389,7 +372,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("pageId", createdPage106.id);
       cv.set("targetId", createdPage106.id);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -397,11 +380,6 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
-    const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be one of the expected codes", () => {
@@ -410,7 +388,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       check("Response body should be a Notion error", () => {
         const errorBody = res.data;
         expect(errorBody.object).to.eql("error");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
     } catch (err) {
       check("Test script should finish without errors", () => {
@@ -422,9 +400,9 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_PROP_026 - [Boundary] Verify that has_more is false at exactly page_size items and true at page_size plus one', async () => {
+  it('TC_PAGES_PROP_026 - [Boundary] Verify that has_more is false at exactly page_size items and true at page_size plus one', { tags: ['boundary', 'p3'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_PROP_026', (req) => pagesAPI.getPageProperty(cv.get('pageId'), cv.get('propId'), cv.get('qs'), req.options));
 
     // PRECONDITIONS
@@ -438,7 +416,7 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
       cv.set("propId", b.propId);
       cv.set("qs", "page_size=5");
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -446,11 +424,8 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -495,6 +470,6 @@ describe('Activity #6 — Suite 03: GET /v1/pages/{page_id}/properties/{property
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
 });

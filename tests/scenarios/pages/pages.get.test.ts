@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { startCase, cv, check, assertChecks } from '../../hooks/pages/pagesContext';
+import { Logger } from '../../../core/utils/logger';
+import { startCase, cv, check, assertChecks, type NotionJson } from '../../hooks/pages/pagesContext';
 import {
   pagesAPI,
   env,
@@ -8,10 +9,8 @@ import {
   send,
   uniq,
   createPage,
-  trash,
   cleanupCase,
   createParentPage,
-  parent,
   fullRow,
   relPage,
   propIds,
@@ -21,13 +20,13 @@ import {
   authFails,
 } from '../../hooks/pages/pagesHooks';
 
-describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned Page Retrieval', () => {
+describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned Page Retrieval', { tags: ['pages'] }, () => {
   beforeAll(() => {
     expect(env('notionToken'), 'NOTION_TOKEN must be set').toBeTruthy();
     expect(env('rootPageId'), 'NOTION_ROOT_PAGE_ID must be set').toBeTruthy();
   });
 
-  it('TC_PAGES_GET_001 - [Happy Path] Verify that a page can be retrieved by its ID', async () => {
+  it('TC_PAGES_GET_001 - [Happy Path] Verify that a page can be retrieved by its ID', { tags: ['happy-path', 'p1'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_001', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -44,7 +43,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       cv.set("pageId", createdPage42.id);
       cv.set("targetId", createdPage42.id);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -52,11 +51,8 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -65,7 +61,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       check("Response body should be a page object", () => {
         expect(j.object).to.eql("page");
         expect(j.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        expect(j.in_trash).to.be.false;
+        expect(j.in_trash).toBe(false);
       });
       check("Response body should contain the metadata fields", () => {
         expect(new Date(j.created_time).toISOString()).to.eql(j.created_time);
@@ -96,7 +92,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
           "cover",
           "properties",
           "url",
-        ].forEach((k: any) => expect(j).to.have.property(k)),
+        ].forEach((k: NotionJson) => expect(j).to.have.property(k)),
       );
     } catch (err) {
       check("Test script should finish without errors", () => {
@@ -108,9 +104,9 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_GET_002 - [Happy Path] Verify that a row returns every property with its type and value', async () => {
+  it('TC_PAGES_GET_002 - [Happy Path] Verify that a row returns every property with its type and value', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_002', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -119,7 +115,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       const p = await createParentPage();
       await fullRow(p);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -127,11 +123,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
-    const id = cv.get("pageId");
-    const tid = cv.get("targetId");
+    const j: NotionJson = res.data;
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -140,7 +132,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       check("Response body should be a page object", () => {
         expect(j.object).to.eql("page");
         expect(j.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        expect(j.in_trash).to.be.false;
+        expect(j.in_trash).toBe(false);
       });
       check("Response body should contain the metadata fields", () => {
         expect(new Date(j.created_time).toISOString()).to.eql(j.created_time);
@@ -152,12 +144,12 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
         expectPageSchema(j);
       });
       const E = JSON.parse(cv.get("expected"));
-      Object.keys(E).forEach((k: any) => {
+      Object.keys(E).forEach((k: NotionJson) => {
         check("Property " + k + " should have the expected value", () => {
           expect(val(j.properties[k])).to.eql(E[k]);
         });
         check("Property " + k + " should have id and type", () => {
-          expect(!!(j.properties[k].id && j.properties[k].type)).to.be.true;
+          expect(!!(j.properties[k].id && j.properties[k].type)).toBe(true);
         });
       });
     } catch (err) {
@@ -170,9 +162,9 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_GET_004 - [Happy Path] Verify that filter_properties with one ID returns only that property', async () => {
+  it('TC_PAGES_GET_004 - [Happy Path] Verify that filter_properties with one ID returns only that property', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_004', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -183,7 +175,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       const m = await propIds(cv.get("pageId"));
       cv.set("propId", m.Count);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -191,11 +183,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
-    const id = cv.get("pageId");
-    const tid = cv.get("targetId");
+    const j: NotionJson = res.data;
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -204,7 +192,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       check("Response body should be a page object", () => {
         expect(j.object).to.eql("page");
         expect(j.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        expect(j.in_trash).to.be.false;
+        expect(j.in_trash).toBe(false);
       });
       check("Response body should contain the metadata fields", () => {
         expect(new Date(j.created_time).toISOString()).to.eql(j.created_time);
@@ -228,9 +216,9 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_GET_006 - [Happy Path] Verify that a page in the trash can be retrieved with in_trash true', async () => {
+  it('TC_PAGES_GET_006 - [Happy Path] Verify that a page in the trash can be retrieved with in_trash true', { tags: ['happy-path', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_006', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -248,7 +236,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       cv.set("targetId", c.id);
       await send("PATCH", `${pagesPath}/${c.id}`, { in_trash: true });
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -256,11 +244,8 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
+    const j: NotionJson = res.data;
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -282,9 +267,9 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_GET_010 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', async () => {
+  it('TC_PAGES_GET_010 - [Negative] Verify that invalid, expired and wrong-scheme credentials are rejected with 401', { tags: ['negative', 'p2'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_010', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options), { options: { token: 'ntn_invalid_token_000' } });
 
     // PRECONDITIONS
@@ -301,7 +286,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       cv.set("pageId", createdPage60.id);
       cv.set("targetId", createdPage60.id);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -309,11 +294,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
     const id = cv.get("pageId");
-    const tid = cv.get("targetId");
     try {
       commonChecks(res);
       check("Status code should be 401", () => {
@@ -324,7 +305,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
         expect(errorBody.object).to.eql("error");
         expect(errorBody.status).to.eql(401);
         expect(errorBody.code).to.eql("unauthorized");
-        expect(errorBody.message).to.be.a("string").and.not.empty;
+        expect(errorBody.message).to.be.a("string").and.not.equal('');
       });
       await authFails("GET", "/v1/pages/" + id);
       if (env("revokedToken")) {
@@ -345,9 +326,9 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
-  it('TC_PAGES_GET_023 - [Boundary] Verify that a relation with 25 references is not truncated and one with 26 is', async () => {
+  it('TC_PAGES_GET_023 - [Boundary] Verify that a relation with 25 references is not truncated and one with 26 is', { tags: ['boundary', 'p3'], timeout: CASE_TIMEOUT_MS }, async () => {
     const testCase = startCase('TC_PAGES_GET_023', (req) => pagesAPI.getPage(cv.get('pageId'), undefined, req.options));
 
     // PRECONDITIONS
@@ -358,7 +339,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       cv.set("otherId", a.row.id);
       await relPage(p, 26);
     } catch (err) {
-      console.error(err);
+      Logger.error('[Pages] Precondition failed', String(err));
       cv.set("precondError", String(err));
     }
 
@@ -366,11 +347,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     const res = await testCase.sendMain();
 
     // ASSERTIONS, DATA INTEGRITY AND CLEANUP
-    const j: any = res.data;
-    const p = cv.get("parentPageId");
-    const p2 = cv.get("parent2Id");
-    const id = cv.get("pageId");
-    const tid = cv.get("targetId");
+    const j: NotionJson = res.data;
     try {
       commonChecks(res);
       check("Status code should be 200", () => {
@@ -379,7 +356,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
       check("Response body should be a page object", () => {
         expect(j.object).to.eql("page");
         expect(j.id).to.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-        expect(j.in_trash).to.be.false;
+        expect(j.in_trash).toBe(false);
       });
       check("Response body should contain the metadata fields", () => {
         expect(new Date(j.created_time).toISOString()).to.eql(j.created_time);
@@ -398,7 +375,7 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
         expect(a.json.properties.Related.relation.length).to.eql(25);
       });
       check("25 references: has_more should be false", () => {
-        expect(!!!a.json.properties.Related.has_more).to.be.true;
+        expect(!a.json.properties.Related.has_more).toBe(true);
       });
     } catch (err) {
       check("Test script should finish without errors", () => {
@@ -410,6 +387,6 @@ describe('Activity #6 — Suite 02: GET /v1/pages/{page_id} — Preconditioned P
     }
 
     assertChecks();
-  }, CASE_TIMEOUT_MS);
+  });
 
 });
