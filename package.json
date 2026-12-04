@@ -13,58 +13,61 @@
     "lint:fix": "eslint core main tests --fix",
     "format": "prettier --write \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"core/**/*.ts\" \"main/**/*.ts\" \"tests/**/*.ts\"",
-
     "test:unit": "vitest run --project unit",
     "test:unit:coverage": "vitest run --project unit --coverage",
     "test:coverage": "vitest run --project unit --coverage",
     "test:unit:logger": "vitest run core/utils/__tests__/logger.test.ts",
-
     "test:smoke": "vitest run --project scenarios --tags-filter=p1",
     "test:p1": "vitest run --project scenarios --tags-filter=p1",
     "test:regression": "vitest run --project scenarios",
     "test:e2e": "vitest run --project scenarios --tags-filter=e2e",
     "test:report": "vitest run",
-
     "test:pages": "vitest run tests/scenarios/pages",
     "test:pages:smoke": "vitest run tests/scenarios/pages --tags-filter=p1",
     "test:pages:p1p2": "vitest run tests/scenarios/pages --tags-filter=\"p1 || p2\"",
     "test:pages:regression": "vitest run tests/scenarios/pages",
     "test:pages:stateless": "vitest run tests/scenarios/pages/pages.stateless.test.ts",
     "test:pages:e2e": "vitest run tests/scenarios/pages/pages.e2e.test.ts",
-
     "test:blocks": "vitest run tests/scenarios/blocks",
-
     "test:databases": "vitest run tests/scenarios/databases tests/scenarios/search",
     "test:databases:smoke": "vitest run tests/scenarios/databases tests/scenarios/search --tags-filter=p1",
     "test:databases:regression": "vitest run tests/scenarios/databases tests/scenarios/search",
     "test:databases:e2e": "vitest run tests/scenarios/databases tests/scenarios/search --tags-filter=e2e",
     "test:databases:report": "vitest run tests/scenarios/databases tests/scenarios/search --reporter=verbose --reporter=junit --reporter=json --outputFile.junit=reports/databases-junit.xml --outputFile.json=reports/databases-report.json",
-
     "test:search": "vitest run tests/scenarios/search/search.test.ts",
-
     "test:comments": "vitest run --project scenarios tests/scenarios/comments",
     "test:comments:smoke": "vitest run --project scenarios tests/scenarios/comments --tags-filter=p1",
     "test:comments:regression": "vitest run --project scenarios tests/scenarios/comments",
     "test:comments:full": "vitest run --project scenarios tests/scenarios/comments --tags-filter=\"p1 || p2 || p3\"",
     "test:comments:e2e": "vitest run --project scenarios tests/scenarios/comments --tags-filter=e2e",
-
     "test:fileUploads": "vitest run --project scenarios tests/scenarios/fileUploads",
     "test:fileUploads:smoke": "vitest run --project scenarios tests/scenarios/fileUploads --tags-filter=p1",
     "test:fileUploads:regression": "vitest run --project scenarios tests/scenarios/fileUploads",
     "test:fileUploads:full": "vitest run --project scenarios tests/scenarios/fileUploads --tags-filter=\"p1 || p2 || p3\"",
-
     "report:logs": "tsx core/utils/logReporter.ts",
     "report:summary": "tsx scripts/summarizeResults.ts"
   },
-  "repository": { "type": "git", "url": "git+https://github.com/sqe3-organization/sqe3-2026-group2.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sqe3-organization/sqe3-2026-group2.git"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "bugs": { "url": "https://github.com/sqe3-organization/sqe3-2026-group2/issues" },
+  "bugs": {
+    "url": "https://github.com/sqe3-organization/sqe3-2026-group2/issues"
+  },
   "homepage": "https://github.com/sqe3-organization/sqe3-2026-group2#readme",
-  "dependencies": { "axios": "^1.21.1", "dotenv": "^18.0.10", "pino": "^10.4.0", "zod": "^4.6.7" },
+  "dependencies": {
+    "axios": "^1.21.1",
+    "dotenv": "^18.0.10",
+    "form-data": "^4.0.6",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@types/form-data": "^2.2.1",
     "@types/node": "^26.6.6",
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/coverage-v8": "^5.1.1",
