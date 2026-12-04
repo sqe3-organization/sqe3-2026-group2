@@ -3,7 +3,6 @@ import { CASE_TIMEOUT_MS } from '../../hooks/fileUploads/fileUploadsConstants';
 import {
   assertNotionErrorFromSendResult,
   cleanupCase,
-  createFileUpload,
   createParentPage,
   fileUploadsAPI,
   withRetry,

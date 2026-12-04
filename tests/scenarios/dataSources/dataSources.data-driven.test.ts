@@ -4,6 +4,7 @@ import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { DataSourcesHooks } from '../../hooks/dataSources/dataSourcesHooks';
 import { ValentinaTestContextManager } from '../../hooks/common/valentinaTestContext';
 import testCases from '../../../main/api/resources/data/dataSources_test_cases.json';
+import { Logger } from '../../../core/utils/logger';
 
 describe('Data Sources Module — Data-Driven Tests (GenAI Dataset)', () => {
   const dataSourcesAPI = new DataSourcesAPI();
@@ -30,10 +31,10 @@ describe('Data Sources Module — Data-Driven Tests (GenAI Dataset)', () => {
 
       // Si el caso es válido, imprimimos el error para diagnosticar
       if (res.status !== tc.expected_status) {
-        console.error(
+        Logger.error(
           `Case ${tc.case_id} failed. Expected ${tc.expected_status}, got ${res.status}`
         );
-        console.error('Response:', JSON.stringify(res.data, null, 2));
+        Logger.error('Response:', JSON.stringify(res.data, null, 2));
       }
 
       expect(res.status).toBe(tc.expected_status);

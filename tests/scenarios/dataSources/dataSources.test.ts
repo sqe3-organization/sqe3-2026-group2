@@ -4,6 +4,7 @@ import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { DataSourcesHooks } from '../../hooks/dataSources/dataSourcesHooks';
 import { ValentinaTestContextManager } from '../../hooks/common/valentinaTestContext';
 import { assertCommonHeadersAndSla } from '../../../core/utils/assertions';
+import { Logger } from '../../../core/utils/logger';
 
 describe('Data Sources Module — Valentina Molina', () => {
   const dataSourcesAPI = new DataSourcesAPI();
@@ -25,7 +26,7 @@ describe('Data Sources Module — Valentina Molina', () => {
     });
 
     if (res.status !== 200) {
-      console.error('Notion error:', JSON.stringify(res.data, null, 2));
+      Logger.error('Notion error:', JSON.stringify(res.data, null, 2));
     }
 
     expect(res.status).toBe(200);
