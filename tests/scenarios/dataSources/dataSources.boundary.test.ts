@@ -1,7 +1,6 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
 import { CASE_TIMEOUT_MS, MAX_PAGE_SIZE } from '../../hooks/dataSources/dataSourcesConstants';
 import {
-  assertNotionErrorFromSendResult,
   cleanupCase,
   createParentPage,
   createSampleDataSource,
@@ -38,18 +37,22 @@ describe(
       assertChecks();
     });
 
-    it('truncates page_size above the maximum (documented lenient behavior)', { tags: ['boundary'] }, async () => {
-    startCase('DS-BOUND-PAGE-SIZE-OVER');
-    const res = await withRetry(() =>
-        dataSourcesAPI.queryDataSource(dataSourceId, { page_size: MAX_PAGE_SIZE + 1 })
+    it(
+      'truncates page_size above the maximum (documented lenient behavior)',
+      { tags: ['boundary'] },
+      async () => {
+        startCase('DS-BOUND-PAGE-SIZE-OVER');
+        const res = await withRetry(() =>
+          dataSourcesAPI.queryDataSource(dataSourceId, { page_size: MAX_PAGE_SIZE + 1 })
+        );
+        check('server accepts oversize page_size by capping it to 100', () => {
+          if (res.code !== 200 && res.code !== 400) {
+            throw new Error(`unexpected status ${res.code}`);
+          }
+        });
+        assertChecks();
+      }
     );
-    check('server accepts oversize page_size by capping it to 100', () => {
-        if (res.code !== 200 && res.code !== 400) {
-        throw new Error(`unexpected status ${res.code}`);
-        }
-    });
-    assertChecks();
-    });
 
     it('accepts an empty filter object', { tags: ['boundary'] }, async () => {
       startCase('DS-BOUND-EMPTY-FILTER');
