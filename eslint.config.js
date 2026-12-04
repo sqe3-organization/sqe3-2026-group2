@@ -44,7 +44,6 @@ module.exports = tseslint.config(
   {
     files: [
       'core/api/RequestManager.ts', 
-      'main/api/endpoints/dataSourcesAPI.ts',
       'core/utils/logger.ts',],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
