@@ -126,7 +126,7 @@ export async function createSampleDataSource(parentPageId: string): Promise<{
 }> {
   const dbRes = await withRetry(() =>
     databasesAPI.createDatabase({
-      parent: { page_id: parentPageId },
+      parent: { type: 'page_id', page_id: parentPageId },
       title: [{ type: 'text', text: { content: `QA dataSources db ${Date.now()}` } }],
       initial_data_source: { properties: SAMPLE_PROPERTIES },
     })
