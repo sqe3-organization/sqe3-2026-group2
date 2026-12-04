@@ -32,22 +32,26 @@ describe(
       assertChecks();
     });
 
-    it('rejects a filename above the 900-byte limit', { tags: ['boundary', 'negative'] }, async () => {
-      startCase('FU-BOUND-901');
-      const filename = 'a'.repeat(MAX_FILENAME_BYTES) + '.txt';
-      const res = await withRetry(() =>
-        fileUploadsAPI.createFileUpload({
-          filename,
-          content_type: 'text/plain',
-          mode: 'single_part',
-        })
-      );
-      check('Notion rejects filenames above 900 bytes', () => {
-        if (res.code !== 400) {
-          throw new Error(`expected 400 (documented hard limit), got ${res.code}`);
-        }
-      });
-      assertChecks();
-    });
+    it(
+      'rejects a filename above the 900-byte limit',
+      { tags: ['boundary', 'negative'] },
+      async () => {
+        startCase('FU-BOUND-901');
+        const filename = 'a'.repeat(MAX_FILENAME_BYTES) + '.txt';
+        const res = await withRetry(() =>
+          fileUploadsAPI.createFileUpload({
+            filename,
+            content_type: 'text/plain',
+            mode: 'single_part',
+          })
+        );
+        check('Notion rejects filenames above 900 bytes', () => {
+          if (res.code !== 400) {
+            throw new Error(`expected 400 (documented hard limit), got ${res.code}`);
+          }
+        });
+        assertChecks();
+      }
+    );
   }
 );

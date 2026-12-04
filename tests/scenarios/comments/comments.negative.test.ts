@@ -94,21 +94,25 @@ describe(
       assertChecks();
     });
 
-    it('rejects a create call when both parent and discussion_id are provided', { tags: ['p2'] }, async () => {
-      startCase('CMT-NEG-DOUBLE-TARGET');
-      const res = await withRetry(() =>
-        commentsAPI.createComment({
-          parent: { page_id: parentPageId },
-          discussion_id: '00000000-0000-4000-8000-000000000000',
-          rich_text: [{ type: 'text', text: { content: 'double target' } }],
-        })
-      );
+    it(
+      'rejects a create call when both parent and discussion_id are provided',
+      { tags: ['p2'] },
+      async () => {
+        startCase('CMT-NEG-DOUBLE-TARGET');
+        const res = await withRetry(() =>
+          commentsAPI.createComment({
+            parent: { page_id: parentPageId },
+            discussion_id: '00000000-0000-4000-8000-000000000000',
+            rich_text: [{ type: 'text', text: { content: 'double target' } }],
+          })
+        );
 
-      check('status is 400 and body is a Notion error', () => {
-        assertNotionErrorFromSendResult(res, 400, 'validation_error');
-      });
-      assertChecks();
-    });
+        check('status is 400 and body is a Notion error', () => {
+          assertNotionErrorFromSendResult(res, 400, 'validation_error');
+        });
+        assertChecks();
+      }
+    );
 
     it('has a valid token configured for the smoke suite', { tags: ['p1'] }, () => {
       startCase('CMT-NEG-ENV');

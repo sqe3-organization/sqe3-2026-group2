@@ -4,16 +4,15 @@ import { PagesAPI } from '../../../main/api/endpoints/pagesAPI';
 import { RequestManager, TimedAxiosResponse } from '../../../core/api/RequestManager';
 import { Logger } from '../../../core/utils/logger';
 import { SchemaValidator } from '../../../core/utils/schemaValidator';
-import { assertCommonHeadersAndSla, assertNotionErrorContract } from '../../../core/utils/assertions';
+import {
+  assertCommonHeadersAndSla,
+  assertNotionErrorContract,
+} from '../../../core/utils/assertions';
 import {
   CommentObjectSchema,
   PaginatedCommentsSchema,
 } from '../../../main/api/resources/schemas/commentsSchemas';
-import {
-  COMMENTS_SLA_MS,
-  ENV_MAP,
-  ROOT_PAGE_ENV_NAMES,
-} from './commentsConstants';
+import { COMMENTS_SLA_MS, ENV_MAP, ROOT_PAGE_ENV_NAMES } from './commentsConstants';
 import {
   CaseContext,
   CommentResponse,
@@ -41,9 +40,7 @@ export function rootPageId(): string {
     const v = process.env[name];
     if (v && v.trim().length > 0) return v.trim();
   }
-  throw new Error(
-    `No root page configured. Set one of: ${ROOT_PAGE_ENV_NAMES.join(', ')} in .env`
-  );
+  throw new Error(`No root page configured. Set one of: ${ROOT_PAGE_ENV_NAMES.join(', ')} in .env`);
 }
 
 // ---------------------------------------------------------------------------
@@ -146,7 +143,8 @@ export async function createComment(
       ),
     options
   );
-  if (r.code !== 200) Logger.error('[CommentsHooks] createComment failed', { code: r.code, body: r.json });
+  if (r.code !== 200)
+    Logger.error('[CommentsHooks] createComment failed', { code: r.code, body: r.json });
   if (r.json?.id) cv.set('commentId', r.json.id);
   return r.json ?? {};
 }
@@ -173,7 +171,8 @@ export async function replyToComment(
       ),
     options
   );
-  if (r.code !== 200) Logger.error('[CommentsHooks] replyToComment failed', { code: r.code, body: r.json });
+  if (r.code !== 200)
+    Logger.error('[CommentsHooks] replyToComment failed', { code: r.code, body: r.json });
   return r.json ?? {};
 }
 
@@ -209,11 +208,7 @@ export async function cleanupCase(c?: CaseContext): Promise<void> {
 // ---------------------------------------------------------------------------
 // Polling helper for eventual consistency (Notion indexes async)
 // ---------------------------------------------------------------------------
-export async function waitFor(
-  fn: () => Promise<boolean>,
-  tries = 8,
-  ms = 1500
-): Promise<boolean> {
+export async function waitFor(fn: () => Promise<boolean>, tries = 8, ms = 1500): Promise<boolean> {
   for (let i = 0; i < tries; i++) {
     if (await fn()) return true;
     await sleep(ms);
@@ -259,16 +254,9 @@ export function expectCommentListSchema(body: unknown): void {
  * responses (.status, .data, .headers); withRetry wraps them into a lighter
  * shape (.code, .json, .headers.get) for retry logic, so a bridge is needed.
  */
-export function toTimedAxiosResponse(
-  r: SendResult
-): TimedAxiosResponse {
+export function toTimedAxiosResponse(r: SendResult): TimedAxiosResponse {
   const headers: Record<string, string> = {};
-  for (const name of [
-    'content-type',
-    'x-notion-request-id',
-    'x-request-id',
-    'cf-ray',
-  ]) {
+  for (const name of ['content-type', 'x-notion-request-id', 'x-request-id', 'cf-ray']) {
     const v = r.headers.get(name);
     if (v !== null) headers[name] = v;
   }
@@ -293,13 +281,6 @@ export function assertNotionErrorFromSendResult(
 }
 
 // Re-exports so test files can import everything from one place.
-export {
-  commentsAPI,
-  pagesAPI,
-  check,
-  cv,
-  track,
-  useCase,
-};
+export { commentsAPI, pagesAPI, check, cv, track, useCase };
 export type { CaseContext, CommentResponse, NotionJson };
 export { RequestManager };

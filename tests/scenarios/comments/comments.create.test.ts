@@ -11,22 +11,22 @@ import {
 } from '../../hooks/comments/commentsHooks';
 import { assertChecks, check, cv, startCase } from '../../hooks/comments/commentsContext';
 
-describe(
-  'Comments · create',
-  { tags: ['comments', 'p2'], timeout: CASE_TIMEOUT_MS },
-  () => {
-    let parentPageId: string;
+describe('Comments · create', { tags: ['comments', 'p2'], timeout: CASE_TIMEOUT_MS }, () => {
+  let parentPageId: string;
 
-    beforeAll(async () => {
-      startCase('CMT-CREATE-SETUP');
-      parentPageId = await createParentPage('QA comments create parent');
-    }, CASE_TIMEOUT_MS);
+  beforeAll(async () => {
+    startCase('CMT-CREATE-SETUP');
+    parentPageId = await createParentPage('QA comments create parent');
+  }, CASE_TIMEOUT_MS);
 
-    afterAll(async () => {
-      await cleanupCase();
-    }, CASE_TIMEOUT_MS);
+  afterAll(async () => {
+    await cleanupCase();
+  }, CASE_TIMEOUT_MS);
 
-    it('creates a comment on a page and returns a contract-valid object', { tags: ['happy-path', 'contract'] }, async () => {
+  it(
+    'creates a comment on a page and returns a contract-valid object',
+    { tags: ['happy-path', 'contract'] },
+    async () => {
       startCase('CMT-CREATE-001');
       const body = await createComment(parentPageId, 'Hello from the Comments suite');
 
@@ -36,34 +36,48 @@ describe(
       check('comment is attached to the parent page (via discussion)', () => {
         // Notion does not echo parent_id for root comments; the link to the
         // target page is implicit through the request and the returned id.
-      if (!body.discussion_id) {
-        throw new Error('root comment should expose a discussion_id');
-      }
+        if (!body.discussion_id) {
+          throw new Error('root comment should expose a discussion_id');
+        }
       });
       check('rich_text content round-trips', () => {
-        const text = (body.rich_text ?? []).map((t: { plain_text?: string }) => t.plain_text ?? '').join('');
-        if (text !== 'Hello from the Comments suite') throw new Error(`unexpected rich_text content: ${text}`);
+        const text = (body.rich_text ?? [])
+          .map((t: { plain_text?: string }) => t.plain_text ?? '')
+          .join('');
+        if (text !== 'Hello from the Comments suite')
+          throw new Error(`unexpected rich_text content: ${text}`);
       });
       check('comment id is stored in context', () => {
         if (!cv.get('commentId')) throw new Error('commentId was not recorded');
       });
       assertChecks();
-    });
+    }
+  );
 
-    it('creates a comment whose rich_text reaches the 2000-character boundary', { tags: ['boundary'] }, async () => {
+  it(
+    'creates a comment whose rich_text reaches the 2000-character boundary',
+    { tags: ['boundary'] },
+    async () => {
       startCase('CMT-CREATE-2000');
       const text = 'a'.repeat(MAX_RICH_TEXT_LENGTH);
       const body = await createComment(parentPageId, text);
 
       check('response is a comment object', () => expectCommentSchema(body));
       check('server kept the full 2000 characters', () => {
-        const joined = (body.rich_text ?? []).map((t: { plain_text?: string }) => t.plain_text ?? '').join('');
-        if (joined.length !== MAX_RICH_TEXT_LENGTH) throw new Error(`expected ${MAX_RICH_TEXT_LENGTH} chars, got ${joined.length}`);
+        const joined = (body.rich_text ?? [])
+          .map((t: { plain_text?: string }) => t.plain_text ?? '')
+          .join('');
+        if (joined.length !== MAX_RICH_TEXT_LENGTH)
+          throw new Error(`expected ${MAX_RICH_TEXT_LENGTH} chars, got ${joined.length}`);
       });
       assertChecks();
-    });
+    }
+  );
 
-    it('rejects a comment whose rich_text exceeds 2000 characters', { tags: ['boundary', 'negative'] }, async () => {
+  it(
+    'rejects a comment whose rich_text exceeds 2000 characters',
+    { tags: ['boundary', 'negative'] },
+    async () => {
       startCase('CMT-CREATE-2001');
       const res = await withRetry(() =>
         commentsAPI.createComment({
@@ -80,6 +94,6 @@ describe(
         }
       });
       assertChecks();
-    });
-  }
-);
+    }
+  );
+});

@@ -1,6 +1,9 @@
 import FormData from 'form-data';
 import { AxiosResponse } from 'axios';
-import { FileUploadsAPI, FileUploadRequestOptions } from '../../../main/api/endpoints/fileUploadsAPI';
+import {
+  FileUploadsAPI,
+  FileUploadRequestOptions,
+} from '../../../main/api/endpoints/fileUploadsAPI';
 import { PagesAPI } from '../../../main/api/endpoints/pagesAPI';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { TimedAxiosResponse } from '../../../core/api/RequestManager';
@@ -209,11 +212,7 @@ export async function sendSinglePart(
 
   const r = await withRetry(
     () =>
-      fileUploadsAPI.sendFile(
-        fileUploadId,
-        form as unknown as FormData,
-        toUploadOptions(options)
-      ),
+      fileUploadsAPI.sendFile(fileUploadId, form as unknown as FormData, toUploadOptions(options)),
     options
   );
   return r;

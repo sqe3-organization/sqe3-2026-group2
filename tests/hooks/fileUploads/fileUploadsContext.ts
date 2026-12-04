@@ -62,7 +62,9 @@ export function assertChecks(): void {
   const failed = c.checks.filter((x) => x.error);
   const summary = failed.map((f) => `  ✗ ${f.name}: ${f.error}`).join('\n');
   if (failed.length) {
-    Logger.warn(`[FileUploadsContext] ${c.id}: ${failed.length} of ${c.checks.length} checks failed`);
+    Logger.warn(
+      `[FileUploadsContext] ${c.id}: ${failed.length} of ${c.checks.length} checks failed`
+    );
   } else {
     Logger.debug(`[FileUploadsContext] ${c.id}: ${c.checks.length} checks passed`);
   }

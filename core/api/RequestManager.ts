@@ -55,7 +55,7 @@ export class RequestManager {
     });
   }
 
-    /**
+  /**
    * Client for multipart/form-data uploads.
    * Unlike getDefaultClient(), this client does NOT set a fixed Content-Type,
    * so axios can detect FormData bodies and add the boundary Notion requires.

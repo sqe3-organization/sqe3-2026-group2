@@ -1,4 +1,8 @@
-import { RequestManager, TimedAxiosResponse, CustomClientOptions } from '../../../core/api/RequestManager';
+import {
+  RequestManager,
+  TimedAxiosResponse,
+  CustomClientOptions,
+} from '../../../core/api/RequestManager';
 
 /** Options accepted by every Comments call, mirroring PageRequestOptions. */
 export interface CommentRequestOptions {
@@ -55,9 +59,7 @@ export class CommentsAPI {
     if (!options) return this.manager.getDefaultClient();
     const custom: CustomClientOptions = {
       authType: options.noAuth ? 'none' : 'bearer',
-      bearerToken: options.noAuth
-        ? undefined
-        : (options.token ?? process.env.NOTION_TOKEN ?? ''),
+      bearerToken: options.noAuth ? undefined : (options.token ?? process.env.NOTION_TOKEN ?? ''),
       omitNotionVersion: options.omitNotionVersion,
       notionVersion: options.notionVersion,
       extraHeaders: options.headers,

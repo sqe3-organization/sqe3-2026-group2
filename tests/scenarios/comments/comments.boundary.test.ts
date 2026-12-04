@@ -1,5 +1,9 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
-import { CASE_TIMEOUT_MS, MAX_PAGE_SIZE, MAX_RICH_TEXT_LENGTH } from '../../hooks/comments/commentsConstants';
+import {
+  CASE_TIMEOUT_MS,
+  MAX_PAGE_SIZE,
+  MAX_RICH_TEXT_LENGTH,
+} from '../../hooks/comments/commentsConstants';
 import {
   cleanupCase,
   commentsAPI,
@@ -30,23 +34,31 @@ describe(
       const body = await createComment(parentPageId, 'x');
       check('response is a comment object', () => expectCommentSchema(body));
       check('plain_text is exactly one character', () => {
-        const text = (body.rich_text ?? []).map((t: { plain_text?: string }) => t.plain_text ?? '').join('');
+        const text = (body.rich_text ?? [])
+          .map((t: { plain_text?: string }) => t.plain_text ?? '')
+          .join('');
         if (text.length !== 1) throw new Error(`expected 1 char, got ${text.length}`);
       });
       assertChecks();
     });
 
-    it('accepts a comment exactly at the 2000-character limit', { tags: ['boundary'] }, async () => {
-      startCase('CMT-BOUND-2000');
-      const body = await createComment(parentPageId, 'b'.repeat(MAX_RICH_TEXT_LENGTH));
-      check('response is a comment object', () => expectCommentSchema(body));
-      assertChecks();
-    });
+    it(
+      'accepts a comment exactly at the 2000-character limit',
+      { tags: ['boundary'] },
+      async () => {
+        startCase('CMT-BOUND-2000');
+        const body = await createComment(parentPageId, 'b'.repeat(MAX_RICH_TEXT_LENGTH));
+        check('response is a comment object', () => expectCommentSchema(body));
+        assertChecks();
+      }
+    );
 
     it('accepts page_size=1 on list', { tags: ['boundary'] }, async () => {
       startCase('CMT-BOUND-PAGE-SIZE-1');
       await createComment(parentPageId, 'seed for page_size=1');
-      const res = await withRetry(() => commentsAPI.listComments({ block_id: parentPageId, page_size: 1 }));
+      const res = await withRetry(() =>
+        commentsAPI.listComments({ block_id: parentPageId, page_size: 1 })
+      );
       check('status is 200', () => {
         if (res.code !== 200) throw new Error(`expected 200, got ${res.code}`);
       });
@@ -59,14 +71,19 @@ describe(
 
     it('accepts page_size at the maximum boundary', { tags: ['boundary'] }, async () => {
       startCase('CMT-BOUND-PAGE-SIZE-MAX');
-      const res = await withRetry(() => commentsAPI.listComments({ block_id: parentPageId, page_size: MAX_PAGE_SIZE }));
+      const res = await withRetry(() =>
+        commentsAPI.listComments({ block_id: parentPageId, page_size: MAX_PAGE_SIZE })
+      );
       check('status is 200', () => {
         if (res.code !== 200) throw new Error(`expected 200, got ${res.code}`);
       });
       assertChecks();
     });
 
-    it('accepts a create call with an empty rich_text array as a valid empty comment', { tags: ['boundary'] }, async () => {
+    it(
+      'accepts a create call with an empty rich_text array as a valid empty comment',
+      { tags: ['boundary'] },
+      async () => {
         startCase('CMT-BOUND-EMPTY-RICH-TEXT');
         const res = await withRetry(() =>
           commentsAPI.createComment({ parent: { page_id: parentPageId }, rich_text: [] })
