@@ -6,7 +6,7 @@ import { PageRequestOptions } from '../../../main/api/endpoints/pagesAPI';
 
 /**
  * JSON returned by the Notion API. Its shape depends on the property and block type, so it stays
- * dynamic on purpose; the Zod schemas in pagesSchemas.ts validate it at runtime.
+ * dynamic on purpose; the JSON Schemas in main/api/resources/schemas/pages/ validate it at runtime (Ajv).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type NotionJson = any;
