@@ -13,6 +13,7 @@ import {
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseErrorContract,
   assertDatabaseIntegrity,
+  createdDatabaseIds,
   createDatabaseFixture,
   resolveParentPageId,
   throttleDatabasesRequest,
@@ -237,6 +238,10 @@ describe('Search API — POST /search', () => {
       const trashRes = await databasesAPI.updateDatabase(fixture.id, { in_trash: true });
       expect(trashRes.status).toBe(200);
       assertDatabaseIntegrity(trashRes.data, { id: fixture.id, inTrash: true });
+      const trackedIdx = createdDatabaseIds.indexOf(fixture.id);
+      if (trackedIdx !== -1) {
+        createdDatabaseIds.splice(trackedIdx, 1);
+      }
     }
   );
 });

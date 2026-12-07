@@ -15,7 +15,7 @@ on:
         description: "Suite to run against Notion"
         type: choice
         default: regression
-        options: [smoke, regression, e2e, blocks, pages]
+        options: [smoke, regression, e2e, blocks, pages, databases]
       fail_fast:
         description: "Stop at the first failed test (vitest --bail=1)"
         type: boolean
@@ -167,11 +167,12 @@ jobs:
       - name: Run selected suite
         run: |
           case "$SUITE" in
-            smoke)  npm run test:smoke -- $BAIL ;;
-            e2e)    npm run test:e2e -- $BAIL ;;
-            blocks) npm run test:blocks -- $BAIL ;;
-            pages)  npm run test:pages -- $BAIL ;;
-            *)      npm run test:regression -- $BAIL ;;
+            smoke)     npm run test:smoke -- $BAIL ;;
+            e2e)       npm run test:e2e -- $BAIL ;;
+            blocks)    npm run test:blocks -- $BAIL ;;
+            pages)     npm run test:pages -- $BAIL ;;
+            databases) npm run test:databases -- $BAIL ;;
+            *)         npm run test:regression -- $BAIL ;;
           esac
       - name: Summary by module / owner
         if: always()

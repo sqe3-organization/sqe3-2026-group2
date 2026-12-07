@@ -69,33 +69,63 @@ describe('Databases API — POST /databases', () => {
     });
   });
 
-  it('TC_DB_POST_002 - [Happy Path] [Regression] [P2] Create inline database with icon and cover preserving metadata integrity', async () => {
-    const expectedTitle = DataFactory.title('Inline Icon DB');
-    const coverUrl = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
-    const body = {
+  it('TC_DB_POST_002 - [Happy Path] [Regression] [P2] Create inline database with icon and full-page database with cover preserving metadata integrity', async () => {
+    const inlineTitle = DataFactory.title('Inline Icon DB');
+    const inlineBody = {
       parent: { type: 'page_id', page_id: parentPageId },
-      title: [{ type: 'text', text: { content: expectedTitle } }],
+      title: [{ type: 'text', text: { content: inlineTitle } }],
       initial_data_source: { properties: { Name: { title: {} } } },
       is_inline: true,
       icon: { type: 'emoji', emoji: '📊' },
-      cover: { type: 'external', external: { url: coverUrl } },
     };
 
-    const response = await databasesAPI.createDatabase(body);
-    expect(response.status, `Notion answered: ${JSON.stringify(response.data)}`).toBe(200);
-    assertDatabaseCommonHeadersAndSla(response);
+    const inlineResponse = await databasesAPI.createDatabase(inlineBody);
+    expect(inlineResponse.status, `Notion answered: ${JSON.stringify(inlineResponse.data)}`).toBe(
+      200
+    );
+    assertDatabaseCommonHeadersAndSla(inlineResponse);
 
-    const created = assertDatabaseIntegrity(response.data, {
+    const createdInline = assertDatabaseIntegrity(inlineResponse.data, {
       parentPageId,
-      title: expectedTitle,
+      title: inlineTitle,
       isInline: true,
       archived: false,
       inTrash: false,
     });
-    createdDatabaseIds.push(String(created.id));
+    createdDatabaseIds.push(String(createdInline.id));
+    expect(createdInline.icon).toMatchObject({ type: 'emoji', emoji: '📊' });
 
-    expect(created.icon).toMatchObject({ type: 'emoji', emoji: '📊' });
-    expect(created.cover).toMatchObject({
+    // Notion enforces that only full-page databases (is_inline: false) support cover images.
+    await throttleDatabasesRequest();
+    const fullPageTitle = DataFactory.title('FullPage Cover DB');
+    const coverUrl = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
+    const fullPageBody = {
+      parent: { type: 'page_id', page_id: parentPageId },
+      title: [{ type: 'text', text: { content: fullPageTitle } }],
+      initial_data_source: { properties: { Name: { title: {} } } },
+      is_inline: false,
+      icon: { type: 'emoji', emoji: '🗂️' },
+      cover: { type: 'external', external: { url: coverUrl } },
+    };
+
+    const fullPageResponse = await databasesAPI.createDatabase(fullPageBody);
+    expect(
+      fullPageResponse.status,
+      `Notion answered: ${JSON.stringify(fullPageResponse.data)}`
+    ).toBe(200);
+    assertDatabaseCommonHeadersAndSla(fullPageResponse);
+
+    const createdFullPage = assertDatabaseIntegrity(fullPageResponse.data, {
+      parentPageId,
+      title: fullPageTitle,
+      isInline: false,
+      archived: false,
+      inTrash: false,
+    });
+    createdDatabaseIds.push(String(createdFullPage.id));
+
+    expect(createdFullPage.icon).toMatchObject({ type: 'emoji', emoji: '🗂️' });
+    expect(createdFullPage.cover).toMatchObject({
       type: 'external',
       external: { url: coverUrl },
     });
