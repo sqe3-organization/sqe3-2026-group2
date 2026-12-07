@@ -15,9 +15,15 @@ export const OAuthTokenResponseSchema = z.object({
   workspace_name: z.string().nullable().optional(),
   workspace_icon: z.string().nullable().optional(),
   duplicated_template_id: z.string().nullable().optional(),
-  owner: z.record(z.string(), z.unknown()),
+  owner: z
+    .object({
+      type: z.enum(['workspace', 'user']),
+      workspace: z.boolean().optional(),
+      user: z.record(z.string(), z.unknown()).optional(),
+    })
+    .passthrough(),
   refresh_token: z.string().min(1).nullable().optional(),
-  request_id: z.string().optional(),
+  request_id: z.string().regex(UUIDv4Regex).optional(),
 });
 
 /**
@@ -26,15 +32,15 @@ export const OAuthTokenResponseSchema = z.object({
 export const OAuthIntrospectResponseSchema = z.object({
   active: z.boolean(),
   scope: z.string().optional(),
-  iat: z.number().int().optional(),
-  request_id: z.string().optional(),
+  iat: z.number().int().nonnegative().optional(),
+  request_id: z.string().regex(UUIDv4Regex).optional(),
 });
 
 /**
  * Zod Schema for RFC 7009 OAuth Token Revocation acknowledgments (POST /v1/oauth/revoke).
  */
 export const OAuthRevokeResponseSchema = z.object({
-  request_id: z.string().optional(),
+  request_id: z.string().regex(UUIDv4Regex).optional(),
 });
 
 /**
@@ -43,7 +49,7 @@ export const OAuthRevokeResponseSchema = z.object({
 export const Rfc6749OAuthErrorSchema = z.object({
   error: z.string().min(1),
   error_description: z.string().optional(),
-  request_id: z.string().optional(),
+  request_id: z.string().regex(UUIDv4Regex).optional(),
 });
 
 /**
