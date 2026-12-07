@@ -161,6 +161,21 @@ No Blocks-specific criterion is needed: Blocks follows the team standard above. 
 
 The parameters and status codes of the append and retrieve-children endpoints were read from the OpenAPI fragment that Notion publishes in its API reference; the other three endpoints are marked in the catalog (`specVerifiedFor`) as pending confirmation by the sync script proposed in 2.2.
 
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+The `Users & OAuth` scope follows the team matrix in section 1.1.2 across all **6 documented endpoints** of the Users (3) and OAuth 2.0 (3) resources (`Notion-Version: 2025-09-03`). Because `GET /v1/users/me` returns the calling bot itself (no user-info capability check and no `{user_id}` lookup), its testable status set is `200, 400, 401`. Similarly, `GET /v1/users` has no resource-ID path parameter (`200, 400, 401, 403`), while `GET /v1/users/{user_id}` supports all five (`200, 400, 401, 403, 404`). The three RFC 6749/7009/7662 OAuth endpoints use HTTP Basic Auth and document `200, 400, 401` as testable status codes (total: **21 testable endpoint × status-code rows** and **13 documented parameters**).
+
+| Endpoint | Method | Testable Status Codes | Documented Parameters |
+|---|---|---|---|
+| `/v1/users/me` | GET | `200`, `400`, `401` | `Notion-Version` (header) |
+| `/v1/users/{user_id}` | GET | `200`, `400`, `401`, `403`, `404` | `user_id` (path), `Notion-Version` (header) |
+| `/v1/users` | GET | `200`, `400`, `401`, `403` | `start_cursor` (query), `page_size` (query), `Notion-Version` (header) |
+| `/v1/oauth/token` | POST | `200`, `400`, `401` | `grant_type`, `code`, `redirect_uri`, `refresh_token`, `external_account` (body) |
+| `/v1/oauth/revoke` | POST | `200`, `400`, `401` | `token` (body) |
+| `/v1/oauth/introspect` | POST | `200`, `400`, `401` | `token` (body) |
+
+In line with section 1.1.3, only tests that pass in a live execution are counted in the live matrix. Guarded interactive OAuth flows (`TC_OAUTH_TOKEN_001` and `TC_OAUTH_TOKEN_002`, which require a single-use browser-consented `OAUTH_AUTH_CODE` or `OAUTH_REFRESH_TOKEN`) are reported transparently as skipped rather than inflated.
+
 ---
 
 ### 1.2 Coverage Calculation of the Automated Tests
@@ -172,7 +187,7 @@ The parameters and status codes of the append and retrieve-children endpoints we
 | Pages | 5 (7 with the 2 Markdown operations) | 5 | 100 (71.4 with Markdown) |
 | Blocks | 5 | 5 | **100.0** |
 | Databases & Search | | | |
-| Users & OAuth | | | |
+| Users & OAuth | 6 | 6 | **100.0** |
 | Data Sources, Comments & File Uploads | | | |
 | **Total** | | | |
 
@@ -185,13 +200,13 @@ The parameters and status codes of the append and retrieve-children endpoints we
 | Pages | 18 / 25 | 72 | 9 / 26 | 34.6 |
 | Blocks | 20 / 25 (testable) · 22 / 60 (all documented) | **80.0** (testable) · 36.7 (all) | 16 / 19 | **84.2** |
 | Databases & Search | | | | |
-| Users & OAuth | | | | |
+| Users & OAuth | 19 / 21 (before E2E) · 20 / 21 (after E2E) | **90.5** (before) · **95.2** (after) | 12 / 13 (11 / 13 live) | **92.3** (84.6 live) |
 | Data Sources, Comments & File Uploads | | | | |
 | **Total** | | | | |
 
 #### 1.2.3 Framework Code Coverage (Unit Tests)
 
-Run of `npm run test:coverage` with the 5 unit test files (99 tests, all passed), including the new `SchemaValidator` of Activity 2.
+Run of `npm run test:coverage` with the 6 unit test files (106 tests, all passed), including the new `SchemaValidator` of Activity 2 and the new `LogReporter` unit tests (`core/utils/__tests__/logReporter.test.ts`).
 
 | File | Lines (%) | Branches (%) | Functions (%) | Statements (%) |
 |---|---:|---:|---:|---:|
@@ -201,15 +216,17 @@ Run of `npm run test:coverage` with the 5 unit test files (99 tests, all passed)
 | `core/utils/dataFactory.ts` | 100 | 100 | 100 | 100 |
 | `core/utils/envConfig.ts` | 100 | 100 | 100 | 100 |
 | `core/utils/logger.ts` | 100 | 100 | 100 | 100 |
-| `core/utils/logReporter.ts` | 0 | 0 | 0 | 0 |
+| `core/utils/logReporter.ts` (new unit tests) | 95.87 | 97.08 | 90.90 | 95.87 |
 | `core/utils/schemaValidator.ts` (Zod, extended for Blocks, see note) | 0 | 0 | 0 | 0 |
-| **All files** | **47.35** | **42.61** | **64.91** | **47.40** |
+| **All files** | **78.14** | **84.81** | **82.45** | **77.59** |
 
-**Note on the Blocks measurement.** Karen measured the coverage on her own snapshot of the repository, with her new unit tests for the Zod `schemaValidator.ts` and the strict Blocks schemas: 70 → 144 unit tests, `core/utils/schemaValidator.ts` 0 → **100%** in every metric, all files 39.46 → **45.05%** of lines. Those tests are not in `week_6` yet, so the table above (99 tests) does not include them. Both measurements must be repeated with `npm run test:coverage` once both changes are merged.
+**Note on the Blocks measurement.** Karen measured the coverage on her own snapshot of the repository, with her new unit tests for the Zod `schemaValidator.ts` and the strict Blocks schemas: 70 → 144 unit tests, `core/utils/schemaValidator.ts` 0 → **100%** in every metric, all files 39.46 → **45.05%** of lines. Those tests are not in `week_6` yet, so the table above (106 tests) does not include them. Both measurements must be repeated with `npm run test:coverage` once both changes are merged.
 
-The new validator and its 29 unit tests raised the framework coverage from 40.39% to 47.35% of lines. The remaining gap is in `assertions.ts` and `logReporter.ts`, which have no unit tests yet.
+The Ajv validator (29 unit tests) raised framework line coverage from 40.39% to 47.35%, and the 7 new isolated `logReporter.test.ts` unit tests raised `core/utils/logReporter.ts` from 0% to **95.87% lines / 97.08% branches / 90.90% functions / 95.87% statements** (only the `require.main === module` CLI bootstrap lines `566–569` remain outside unit execution), lifting overall `core/` coverage from **47.35% to 78.14% lines** (**42.61% to 84.81% branches**). The remaining gaps are `assertions.ts` and `schemaValidator.ts`.
 
 ![Coverage Report](./caps/act1_coverage.png)
+
+![Coverage Report — LogReporter Bonus](./caps/gabrielguaman/act1_coverage.png)
 
 #### Kevin Uruchi Coarite - Pages
 
@@ -251,6 +268,27 @@ What the matrix shows.
 
 <!-- ![Coverage Report](./caps/karen/act1_coverage.png) -->
 
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Baseline matrix calculated from the 6 existing scenario files (`users.me`, `users.get`, `users.list`, `oauth.token`, `oauth.revoke`, `oauth.introspect` — 71 declarations: 69 passing live, 2 skipped for interactive OAuth codes) using the team row formula `20·Smoke + 30·Functional + 10·Boundary + 40·E2E`:
+
+| Endpoint | 200 | 400 | 401 | 403 | 404 | Coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| `GET /v1/users/me` | 100 | 30 | 80 | — | — | **70.0%** |
+| `GET /v1/users/{user_id}` | 100 | 40 | 70 | 30 | 40 | **56.0%** |
+| `GET /v1/users` | 100 | 30 | 30 | 0 | — | **40.0%** |
+| `POST /v1/oauth/token` | 0* | 40 | 50 | — | — | **30.0%** |
+| `POST /v1/oauth/revoke` | 100 | 30 | 30 | — | — | **53.3%** |
+| `POST /v1/oauth/introspect` | 100 | 30 | 30 | — | — | **53.3%** |
+| **Total Users & OAuth** | | | | | | **50.4%** |
+
+*\*`POST /v1/oauth/token` `200` has two implemented functional tests (`TC_OAUTH_TOKEN_001`, `TC_OAUTH_TOKEN_002`), but both skip when live single-use `OAUTH_AUTH_CODE` / `OAUTH_REFRESH_TOKEN` credentials are not provisioned, so the live baseline counts it as `0%`.*
+
+**Baseline gap analysis:**
+- **Error codes lacked chained E2E weight (40%).** Every `400` row across all 6 endpoints, `401` on `GET /v1/users` and all 3 OAuth endpoints, `403` on `GET /v1/users/{user_id}`, and `404` on `GET /v1/users/{user_id}` were only exercised in isolated single-request tests (30%–50%).
+- **`GET /v1/users` `403 restricted_resource` was at 0%.** Unlike `GET /v1/users/{user_id}` (`TC_USERS_GET_014`), no test verified that `RESTRICTED_TOKEN` is rejected with `403` when listing workspace users.
+- **Core unit-test bonus (`logReporter.ts`).** Added `core/utils/__tests__/logReporter.test.ts` (7 isolated tests using `fs.mkdtempSync` cleaned up in `afterEach`, zero side effects on real `logs/` or `reports/`), covering Pino numeric/fallback level mapping, empty/blank/malformed NDJSON resilience, missing log files, HTTP request/response parsing and latency aggregation (`avg`, `min`, `max`, metadata fallback), XSS HTML escaping, and default path resolution (`95.87%` lines, `97.08%` branches, `90.90%` functions, `95.87%` statements).
+
 ---
 
 ### 1.3 Coverage Improvement with End-to-End API Tests
@@ -271,6 +309,8 @@ Both modules followed the same idea, use E2E flows to exercise the gaps found in
 | `TC_BLK_E2E_004` **new** | Blocks | Insert-only token appends 200 → same token GET block/children **403** → full token reads the block 200 | append, get, children | `blocks.e2e.test.ts` |
 | `TC_BLK_E2E_005` **new** | Blocks | Append A,B → insert C `position: start` → D `after_block: A.id` → E `position: end` → GET children = `C,A,D,B,E` | append, children | `blocks.e2e.test.ts` |
 | `TC_E2E_012` | Pages | **Step1** creates a parent page and a page under it, and passes the page `id` to the next steps. **Step2** sends GET, GET property, PATCH and move for that `id` with an invalid token and expects `401 unauthorized`. **Step3** reads the page with a valid token and checks that the title and the parent did not change. **Step4** derives a page id that does not exist from the created one and expects `404 object_not_found` in GET, GET property, PATCH, move and POST (as parent). **Step5** expects `400 validation_error` for a property request with an invalid page id and checks that only one page exists under the parent (no orphan page from the failed POST) | `POST /v1/pages`, `GET /v1/pages/{id}`, `GET /v1/pages/{id}/properties/{property_id}`, `PATCH /v1/pages/{id}`, `POST /v1/pages/{id}/move` | `tests/scenarios/pages/pages.e2e.test.ts` |
+| `TC_USERS_E2E_001` **new** | Users | **Step1** (`@smoke`) calls `GET /v1/users/me` (`200`) and stores `botUserId`. **Step2** calls `GET /v1/users?page_size=1` (`200`), follows `start_cursor` when `has_more`, and retrieves the discovered user via `GET /v1/users/{id}` (`200`) using both canonical 36-char UUIDv4 and compact 32-char hex UUID. **Step3** exercises `401 unauthorized` across all 3 Users endpoints (and `403 restricted_resource` on `GET /v1/users/{id}` and `GET /v1/users` using `RESTRICTED_TOKEN`). **Step4** exercises `404 object_not_found` with a derived non-existent UUID and `400` validation/missing-version errors across all 3 endpoints. **Step5** re-reads the discovered user and bot user (`200`) to confirm read-only integrity and zero side effects | `GET /v1/users/me`, `GET /v1/users/{user_id}`, `GET /v1/users` | `tests/scenarios/users/users.e2e.test.ts` |
+| `TC_OAUTH_E2E_001` **new** | OAuth | **Step1** (`@smoke`) exercises `401 invalid_client` with forged Basic Auth across all 3 OAuth endpoints (`POST /v1/oauth/token`, `/revoke`, `/introspect`). **Step2** exercises `400` grant/payload validation errors across all 3 endpoints. **Step3** chains RFC 7662 `POST /v1/oauth/introspect` (`200 active: false`) → RFC 7009 `POST /v1/oauth/revoke` (`200 OK`) → re-introspect (`200 active: false`). **Step4** conditionally executes the full live token exchange → introspect → revoke → re-introspect chain when live OAuth env credentials are provisioned, or verifies cross-module `401`/`200` session isolation against `GET /v1/users/me` | `POST /v1/oauth/token`, `POST /v1/oauth/revoke`, `POST /v1/oauth/introspect`, `GET /v1/users/me` | `tests/scenarios/oauth/oauth.e2e.test.ts` |
 
 `E2E_003` and `E2E_004` use the capability-restricted tokens already defined for the Pages module (`NOTION_TOKEN_READ_ONLY`, `NOTION_TOKEN_INSERT_ONLY`) and are guarded with `it.skipIf(...)`, so they skip instead of failing when the token is not configured. **They are not yet executed against Notion** (the author has no access to the workspace from the analysis environment); expected behavior follows the capabilities guide (read content / insert content / update content) and must be confirmed in the first live run.
 
@@ -289,7 +329,7 @@ npx vitest run tests/scenarios/pages/pages.e2e.test.ts -t "TC_E2E_012"
 | Pages | 42 | 58 | +16 |
 | Blocks | 84.2 (parameters) · 80.0 (status codes, testable) · 100.0 (endpoints) | 89.5 (parameters) · **100.0** (status codes, testable) · 100.0 (endpoints) | +5.3 pp parameters · **+20.0 pp** status codes · 0 endpoints |
 | Databases & Search | | | |
-| Users & OAuth | | | |
+| Users & OAuth | 50.4 | 77.2 | +26.8 |
 | Data Sources, Comments & File Uploads | | | |
 | **Total** | | | |
 
@@ -327,6 +367,25 @@ Remaining gaps, with justification: `notifications` (silent-mode flag, needs a u
 **Caveat:** "after" is the *projected* figure from static analysis of the new tests; it becomes real only when `TC_BLK_E2E_003/004/005` pass in a live run with the two restricted tokens available (see the CI finding in 5.1.5: they are not exported to the workflow yet).
 
 <!-- ![E2E Execution](./caps/karen/act1_e2e.png) -->
+
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Per-endpoint improvement after running `TC_USERS_E2E_001` (5/5 steps passed live) and `TC_OAUTH_E2E_001` (4/4 steps passed live):
+
+| Endpoint | Rows Improved by `TC_USERS_E2E_001` / `TC_OAUTH_E2E_001` | Before | After | Difference |
+|---|---|---:|---:|---:|
+| `GET /v1/users/me` | `400` | 70.0% | 83.3% | +13.3 pp |
+| `GET /v1/users/{user_id}` | `400`, `403`, `404` | 56.0% | 80.0% | +24.0 pp |
+| `GET /v1/users` | `400`, `401`, `403` *(new status row)* | 40.0% | 70.0% | +30.0 pp |
+| `POST /v1/oauth/token` | `400`, `401` | 30.0% | 56.7% | +26.7 pp |
+| `POST /v1/oauth/revoke` | `400`, `401` *(+smoke & E2E)* | 53.3% | 86.7% | +33.3 pp |
+| `POST /v1/oauth/introspect` | `400`, `401` *(+smoke & E2E)* | 53.3% | 86.7% | +33.3 pp |
+| **Total Users & OAuth** | **13 rows across 6 endpoints** | **50.4%** | **77.2%** | **+26.8 pp** |
+
+- **Status code coverage** improved from **19 / 21 (90.5%)** to **20 / 21 (95.2%)** (+4.8 pp) because `GET /v1/users` `403 restricted_resource` is now exercised live with `RESTRICTED_TOKEN` in `TC_USERS_E2E_001_Step3`.
+- **Remaining gaps:** (1) `POST /v1/oauth/token` `200` (and `refresh_token` live execution) requires an interactive single-use browser-consented `OAUTH_AUTH_CODE` or `OAUTH_REFRESH_TOKEN` — the automated paths are already wired in `TC_OAUTH_TOKEN_001/002` and `TC_OAUTH_E2E_001_Step4` and activate automatically whenever those secrets are supplied; (2) optional `external_account` body parameter on `POST /v1/oauth/token` (12 / 13 documented parameters exercised = 92.3%).
+
+![E2E Execution — Users & OAuth](./caps/gabrielguaman/act1_e2e.png)
 
 ---
 
@@ -492,7 +551,7 @@ export function notionErrorSchemaFor(status) {               // code limited to 
 | Pages | `POST /v1/pages`, `GET /v1/pages/{id}`, `PATCH /v1/pages/{id}`, `POST /v1/pages/{id}/move`, `GET /v1/pages/{id}/properties/{property_id}` and every error response | `pages_post_schema.json`, `pages_get_schema.json` (also move), `pages_patch_schema.json`, `pages_property_schema.json`, `pages_negative_schema.json` (`main/api/resources/schemas/pages/`) | `expectPageSchema()` in 17 cases of `post`, `get` and `patch` and in every E2E step that uses `pageOk()`, `expectPropertyItemSchema()` in the property suite, `expectErrorSchema()` in every 401 case (`authFails`) and every E2E error step (`chk`) |
 | Blocks | all 5 endpoints (list and single block responses) | `StrictBlockObjectSchema`, `StrictBlockChildrenListSchema`, `notionErrorSchemaFor(status)` (`blocksStrictSchemas.ts`); legacy `BlockObjectSchema`, `BlockChildrenListSchema` (`blocksSchemas.ts`) | Legacy: all 64 existing scenarios (`SchemaValidator.assertValid` on every 200). Strict: `TC_BLK_APP_019`, `TC_BLK_E2E_003/004/005`. Errors: `assertNotionErrorContract` in 44 negative assertions |
 | Databases & Search | | | |
-| Users & OAuth | | | |
+| Users & OAuth | `GET /v1/users/me`, `GET /v1/users/{user_id}`, `GET /v1/users`, `POST /v1/oauth/token`, `POST /v1/oauth/revoke`, `POST /v1/oauth/introspect` and every error response | `UserObjectSchema`, `PaginatedUsersListSchema` (`usersSchemas.ts`); `OAuthTokenResponseSchema`, `OAuthIntrospectResponseSchema`, `OAuthRevokeResponseSchema`, `Rfc6749OAuthErrorSchema`, `OAuthErrorSchema` (`oauthSchemas.ts`); `NotionErrorSchema` (`notionSchemas.ts`) | **100% of `2xx` and `4xx` responses across all 8 files** (`users.{me,get,list,e2e}.test.ts`, `oauth.{token,revoke,introspect,e2e}.test.ts`) via `assertSchemaSuccessContract`, `assertOAuthSuccessContract`, `assertNotionErrorContract`, `assertOAuthErrorContract`, and `assertUserContractSoft` (Zod `SchemaValidator`) |
 | Data Sources, Comments & File Uploads | | | |
 
 #### 2.3.3 Results
@@ -522,6 +581,17 @@ export function notionErrorSchemaFor(status) {               // code limited to 
 **Results (offline, no Notion needed):** 65 new unit tests all passing, 144 in the whole unit project; `schemaValidator.ts` from 0 % to 100 % coverage. The tests include 27 valid block fixtures (one per type with a dedicated schema), 13 contract violations with their exact error path, the 6 parent types, 11 error statuses × every documented code, and the cross-status rejection (a `404` code under `400` fails). **Not yet confirmed live:** the strict schemas have been validated against fixtures built from the published OpenAPI, not against real responses of version `2025-09-03`. The tolerance points (`archived`, `icon`, `is_toggleable` optional) exist for that reason; the first live run of `TC_BLK_APP_019` will confirm or correct them, and any mismatch must be recorded here as a schema finding.
 
 <!-- ![Schema Validation](./caps/karen/act2_schema.png) -->
+
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Both `main/api/resources/schemas/usersSchemas.ts` and `main/api/resources/schemas/oauthSchemas.ts` were audited against the Notion REST API `2025-09-03` contract and tightened with stricter Zod rules:
+
+- **`UserObjectSchema`:** Enforces `object: "user"`, canonical 36-char UUIDv4 on `id` and optional `request_id`, `type` enum (`"person" | "bot"`), URL-or-null validation on `avatar_url`, typed `bot.owner.type` enum (`"workspace" | "user"`), non-empty `bot.workspace_id`, positive integer `max_file_upload_size_in_bytes`, and a `.superRefine()` discriminator requiring `person` (and forbidding `bot`) when `type === "person"`, and requiring `bot` (and forbidding `person`) when `type === "bot"`.
+- **`PaginatedUsersListSchema`:** Enforces `object: "list"`, typed `results: UserObjectSchema[]`, `type: "user"`, UUIDv4 `request_id`, and a `.superRefine()` pagination invariant requiring a non-empty `next_cursor` whenever `has_more === true` and `next_cursor === null` whenever `has_more === false`.
+- **OAuth schemas (`oauthSchemas.ts`):** Tightened `OAuthTokenResponseSchema` (`owner.type` enum, `token_type: "bearer"`, UUIDv4 `bot_id` and `request_id`), `OAuthIntrospectResponseSchema` (non-negative integer `iat`, UUIDv4 `request_id`), `OAuthRevokeResponseSchema`, and `Rfc6749OAuthErrorSchema` / `OAuthErrorSchema` union covering both RFC 6749 (`error`) and Notion gateway (`object: "error"`) contracts.
+- **Coverage & live verification:** **100% of `2xx` and `4xx` responses** across all 8 `Users` and `OAuth` test files pass through `SchemaValidator` (Zod). In live execution against `Notion-Version: 2025-09-03`, all **79 / 79 executed tests** (2 skipped for interactive OAuth code) passed with **zero schema mismatches**.
+
+![Schema Validation — Users & OAuth](./caps/gabrielguaman/act2_schema.png)
 
 ---
 
@@ -620,6 +690,30 @@ Fail fast **is possible** and is now available in the framework. Vitest supports
 #### Karen Ivonne Cruz Alvarez - Blocks
 
 For Blocks, fail-fast is most useful on `TC_BLK_*` tagged `@smoke` (5 tests, one per endpoint): if the first call fails because of a bad token or an unshared parent page (`PARENT_PAGE_ID`), the `beforeAll` of every suite fails and the remaining 60+ tests would only repeat the same error. It is **not** applied to the Blocks regression because the data-driven suites (`blocks_dataset.json`) are designed to report each rejected payload independently.
+
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Both fail-fast levels were implemented and verified live for `Users` and `OAuth`:
+
+1. **Run-level CLI fail-fast (`--bail=1`):** Executed `npx vitest run tests/scenarios/users tests/scenarios/oauth --bail=1` across all 8 files (**79 passed, 0 failed, 2 skipped in 95.03 s**). Because `Users` is strictly read-only and `OAuth` cleans up disposable tokens in `afterAll`, aborting on the first failure (e.g., an invalid `NOTION_TOKEN` or rotated `OAUTH_CLIENT_SECRET`) leaves zero orphan state while saving API quota.
+2. **Flow-level fail-fast (`useUsersFlow()` & `useOAuthFlow()`):** Implemented inside `tests/scenarios/users/users.e2e.test.ts` and `tests/scenarios/oauth/oauth.e2e.test.ts`, mirroring Kevin's `useFlow()` pattern. If `Step1` (`GET /v1/users/me` or `401` Basic Auth check) fails, subsequent dependent steps in the same flow are skipped cleanly via `ctx.skip()` instead of producing cascading UUID/state errors, while `afterAll` still executes teardown:
+
+```ts
+// tests/scenarios/users/users.e2e.test.ts (useUsersFlow) & oauth.e2e.test.ts (useOAuthFlow)
+beforeEach(async (ctx) => {
+  if (flowState.failedStep) {
+    ctx.skip(`${flowState.failedStep} failed and the next steps depend on it`);
+    return;
+  }
+  ctx.onTestFailed(() => {
+    flowState.failedStep ??= ctx.task.name.split(' - ')[0];
+  });
+  resetPerTestUsersState(context);
+  await throttleUsersRequest();
+});
+```
+
+![Fail Fast — Users & OAuth](./caps/gabrielguaman/act3_failfast.png)
 
 ---
 
@@ -728,6 +822,32 @@ For Blocks, it adds value where one response has many independent fields (block 
 
 `TC_BLK_APP_019 - [Contract] @P2` (new, `blocks.soft.test.ts`) appends a paragraph, a heading, a to-do, a toggle with a nested child and a divider, then verifies the full contract of the five returned blocks. The helper `assertBlockContractSoft` is unit-tested offline (3 tests, including one that stubs `expect.soft` to prove that all wrong fields are recorded). The live run is pending.
 
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Added the reusable helper `assertUserContractSoft(user, expected)` in `tests/hooks/users/usersHooks.ts` using native Vitest `expect.soft()` combined with Zod `UserObjectSchema.safeParse()` issue reporting. It checks all independent fields of a Notion `User` payload (`object`, `id`, `type`, `name`, `avatar_url`, and discriminated `person` vs. `bot` nested shape) in a single pass so multiple contract regressions surface together in one live run:
+
+```ts
+// tests/hooks/users/usersHooks.ts
+export function assertUserContractSoft(user: unknown, expected: ExpectedUserContract = {}): void {
+  const parsed = UserObjectSchema.safeParse(user);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      expect.soft(false, `UserObjectSchema violation at "${issue.path.join('.') || '(root)'}": ${issue.message}`).toBe(true);
+    }
+  }
+  const candidate = (user && typeof user === 'object' ? user : {}) as Partial<UserObject>;
+  expect.soft(candidate.object, 'User.object must equal "user"').toBe('user');
+  expect.soft(candidate.id, 'User.id must match canonical 36-char UUIDv4').toMatch(UUIDv4Regex);
+  if (expected.id !== undefined) expect.soft(candidate.id).toBe(expected.id);
+  if (expected.type !== undefined) expect.soft(candidate.type).toBe(expected.type);
+  // + avatar_url URI/nullability and discriminated person/bot payload checks
+}
+```
+
+- **Hard precondition vs. soft contract rule:** In the new live contract test `TC_USERS_GET_016 - [Contract]` (`tests/scenarios/users/users.get.test.ts`), seeded UUID preconditions (`context.targetUserId`, `context.botUserId`), HTTP status (`expect(res.status).toBe(200)`), and transport/SLA headers (`assertCommonHeadersAndSla`) stay **hard `expect()`**, while multi-field payload verification on both the workspace user and bot user runs through `assertUserContractSoft()`. In `users.e2e.test.ts` and `oauth.e2e.test.ts`, chained step outputs stay hard so the flow-level fail-fast guard triggers immediately when a prerequisite fails.
+
+![Soft Assertions — Users & OAuth](./caps/gabrielguaman/act3_soft.png)
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -821,6 +941,29 @@ With 3 workers the Pages suite went from **8 min 09 s to 3 min 06 s (about 2.6 t
 | 2 | Parallel | | | | | | |
 | 3 | Parallel | | | | | | |
 
+**Users & OAuth** (8 files: `users.{me,get,list,e2e}.test.ts`, `oauth.{token,revoke,introspect,e2e}.test.ts`).
+
+```bash
+# Run 1 - Sequential baseline (1 worker, project default fileParallelism: false)
+npx vitest run tests/scenarios/users tests/scenarios/oauth --project scenarios
+
+# Run 2 - Parallel (2 workers; requires --file-parallelism to override scenarios fileParallelism: false)
+npx vitest run tests/scenarios/users tests/scenarios/oauth --project scenarios --file-parallelism --max-workers=2
+
+# Run 3 - Parallel (3 workers)
+npx vitest run tests/scenarios/users tests/scenarios/oauth --project scenarios --file-parallelism --max-workers=3
+```
+
+| Run | Mode | Workers | Total Tests | Passed | Failed | Skipped | Duration | 429 retries in `logs/test-execution.log` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Sequential | 1 | 81 | 79 | 0 | 2 | 103.15 s *(1 min 43 s)* | 0 |
+| 2 | Parallel (`--file-parallelism --max-workers=2`) | 2 | 81 | 79 | 0 | 2 | 49.99 s *(2.06× faster)* | 0 |
+| 3 | Parallel (`--file-parallelism --max-workers=3`) | 3 | 81 | 79 | 0 | 2 | 35.20 s *(2.93× faster)* | 0 |
+
+*CLI verification note (Vitest 5.1.1): passing `--maxWorkers=2` alone without `--file-parallelism` kept the 8 files sequential (`101.91 s`, 79 passed, 0 failed, 2 skipped, 0 `429`s) because `vitest.config.mts` sets `fileParallelism: false` on the `scenarios` project. Combining `--file-parallelism --max-workers=N` enabled true concurrent file execution and cut runtime from **103.15 s** down to **35.20 s** with **0 failures** and **0 HTTP 429 retries**.*
+
+![Parallel Execution — Users & OAuth](./caps/gabrielguaman/act4_parallel.png)
+
 ---
 
 ### 4.3 Results Analysis After the Parallel Execution
@@ -841,6 +984,9 @@ With 3 workers the Pages suite went from **8 min 09 s to 3 min 06 s (about 2.6 t
 | `TC_BLK_UPD_003`, `TC_BLK_DEL_013` | Blocks | *Hypothesis:* trash/restore on a block while another worker lists the same container | Shared state | Containers are isolated per suite, so collisions are only expected if two suites reuse `ctx.sandboxContainerId` | Keep one container per test for stateful cases |
 | `TC_BLK_E2E_003/004` | Blocks | Restricted tokens are not isolated: a read-only token and the full token act on the same workspace | Shared state | Same integration quota as every other test | Run in the same worker as the Blocks suites |
 | Teardown (`cleanupBlocksContext`) | Blocks | *Hypothesis:* each deletion waits 350 ms; N workers deleting at once exceed the limit and leave orphan blocks | Rate limit (429) | Cleanup loops are throttled per process | Retry-on-429 with `Retry-After` inside `RequestManager` |
+| All 8 `Users & OAuth` files (2 & 3 workers) | Users & OAuth | **Observed live:** 79/79 passed (2 skipped), 0 failures, 0 `429` retries across both 2-worker (49.99 s) and 3-worker (35.20 s) runs | Data isolation & retry resilience | `Users` endpoints are read-only and `OAuth` scenarios are stateless negative/RFC-idempotent probes with zero shared mutable state; both `UsersAPI` and `OAuthAPI` wrap every call in `executeWithRateLimitRetry()` | Keep bounded `Retry-After` recovery and promote it into `RequestManager` so all modules share it |
+| Per-worker throttle (`350 ms`) under higher concurrency | Users & OAuth | **Observed risk:** 3 workers achieved ~3.9 req/s peak (each request takes ~350 ms throttle + ~350–450 ms RTT), still within Notion's short burst window, but adding more workers or mixing with write-heavy suites (`Pages`/`Blocks`) on the same token would exceed ~3 req/s | Rate limit (429) | `throttleUsersRequest(350)` / `throttleOAuthRequest(350)` operate locally per worker process | Coordinate concurrency with a shared token bucket or cap parallel runs to 2–3 workers when sharing one `NOTION_TOKEN` |
+| Vitest 5 CLI override (`--maxWorkers=N` vs `--file-parallelism`) | Users & OAuth | **Observed live:** `--maxWorkers=2` alone ran sequentially (`101.91 s`), ignoring concurrency until `--file-parallelism` was explicitly passed | Runner configuration | Project-level `fileParallelism: false` in `vitest.config.mts` takes precedence over `--maxWorkers` alone in Vitest 5.1.1 | Document `--file-parallelism --max-workers=N` explicitly for all `scenarios` parallel scripts |
 
 *The Pages rows are observations from the parallel run of 4.2. The Blocks rows are **predictions from code review** and must be replaced with the real rows of the Blocks parallel runs.*
 
@@ -869,6 +1015,14 @@ The Pages module is ready for file-level parallelism because its data is isolate
 **Why parallelism is not recommended as-is for the Blocks module** *(argument to be confirmed or corrected by the live runs)*: the suites are already isolated at container level, which is the hard part; what is missing is the infrastructure above (shared limiter and 429 retry). Until then the correct configuration is the current one, and the expected gain from 2 workers is small because the total work is bounded by ~3 req/s, not by CPU: parallel files only help while the throttle sleeps (350 ms per request), so wall-clock time could drop at most to the quota floor.
 
 <!-- ![Parallel Execution](./caps/karen/act4_parallel.png) -->
+
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth
+
+Live parallel execution of all 8 `Users & OAuth` files (`81` tests: `79` passed, `0` failed, `2` skipped) proved that file-level parallelism is **immediately viable and safe up to 3 workers**, cutting wall-clock runtime from **103.15 s** to **49.99 s** (2 workers, **2.06× faster**) and **35.20 s** (3 workers, **2.93× faster**) with **zero failures** and **zero HTTP 429 retries**:
+
+- **Zero data collisions (read-only Users & stateless OAuth):** All three `Users` endpoints are strictly read-only (`GET /v1/users/me`, `GET /v1/users/{id}`, `GET /v1/users`), and `OAuth` scenarios validate stateless `400`/`401` contracts plus RFC 7009/7662 idempotent revoke/introspect operations on isolated probe tokens. Every suite instantiates its own `UsersTestContext` or `OAuthTestContext` inside its worker, so concurrent files never collide on shared state.
+- **Built-in 429 resilience:** Unlike stateless suites that call Axios without retry protection, both `UsersAPI` and `OAuthAPI` wrap every request in `executeWithRateLimitRetry()` honoring the `Retry-After` header with exponential backoff, while `throttleUsersRequest(350)` / `throttleOAuthRequest(350)` naturally pace each worker to ~1.3 req/s (throttle + network RTT).
+- **Scaling boundary:** Because `350 ms` throttling is per worker process rather than shared across workers, scaling beyond 3 workers—or running `Users & OAuth` alongside `Pages` and `Blocks` on a single integration token—will multiply effective throughput past Notion's ~3 req/s sustained average. Moving rate-limit coordination and `429` retry into `RequestManager` remains the key prerequisite for full cross-module parallelism.
 
 ---
 
@@ -909,22 +1063,22 @@ Latest local runs used for this review.
 | Pages | 95 | 95 | 0 | 0 | 100 |
 | Blocks | 68 declarations *(64 existing + 4 new)* + 23 dataset rows | *pending live run* | *pending* | *pending* | *pending* |
 | Databases & Search | | | | | |
-| Users & OAuth | | | | | |
+| Users & OAuth | 81 | 79 | 0 | 2 | 100.0 *(of executed)* |
 | Data Sources, Comments & File Uploads | | | | | |
-| Unit tests (`core`) | 99 | 99 | 0 | 0 | **100.0** |
+| Unit tests (`core`) | 106 | 106 | 0 | 0 | **100.0** |
 | **Total** | | | | | |
 
-The Pages run (`npm run test:pages`, December 6, 2026) took **8 min 09 s** in sequential mode and already included the new Ajv schema validation. The other rows are filled with `npm run test:regression` followed by `npm run report:summary`, which prints this same table by module and owner from `reports/test-results.json`.
+The Pages run (`npm run test:pages`, December 6, 2026) took **8 min 09 s** in sequential mode and already included the new Ajv schema validation. The Users & OAuth run (`npx vitest run tests/scenarios/users tests/scenarios/oauth --project scenarios`, December 6, 2026) took **103.15 s** sequentially (and **35.20 s** with 3 parallel workers) with **79 passed, 0 failed, 2 skipped** (`100.0%` pass rate of executed tests). The other rows are filled with `npm run test:regression` followed by `npm run report:summary`, which prints this same table by module and owner from `reports/test-results.json`.
 
-Framework code coverage (`npm run test:coverage`, unit project, 99 unit tests). The detail by file is in section 1.2.3.
+Framework code coverage (`npm run test:coverage`, unit project, 106 unit tests). The detail by file is in section 1.2.3.
 
 | Scope | Lines (%) | Branches (%) | Functions (%) |
 |---|---:|---:|---:|
 | `core/api/` (`RequestManager`, `SchemaValidator`) | 98.71 | 86.88 | 100 |
-| `core/utils/` | 29.46 | 27.27 | 47.36 |
-| **All files** | **47.35** | **42.61** | **64.91** |
+| `core/utils/` | 70.98 | 84.09 | 73.68 |
+| **All files** | **78.14** | **84.81** | **82.45** |
 
-*The module rows must be filled with `npm run report:summary` after a live run of each module (the table has the same columns as that script's output). The unit row was measured on `week_6` (99 tests). Karen measured 144 unit tests on her snapshot, which includes her Blocks tests not merged yet (see 1.2.3).*
+*The module rows must be filled with `npm run report:summary` after a live run of each module (the table has the same columns as that script's output). The unit row was measured on `week_6` after adding `logReporter.test.ts` (106 tests). Karen measured 144 unit tests on her snapshot, which includes her Blocks tests not merged yet (see 1.2.3).*
 
 #### 5.1.3 Debugging Capabilities
 
@@ -1035,6 +1189,18 @@ Next steps, in order of impact.
 
 See the specific sections above (1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.3). Items for this scope: Blocks API coverage, E2E flows, strict schemas, soft assertions, fail-fast evidence, parallel-execution analysis, and the DataFactory quality gate (26 unit tests, 100 %).
 
+#### Gabriel Marcos Guaman Ortuño - Users & OAuth (and LogReporter)
+
+| Item | State |
+|---|---|
+| Test files | 8 (`users.{me,get,list,e2e}.test.ts`, `oauth.{token,revoke,introspect,e2e}.test.ts`) |
+| Tests executed | 81 total: 79 passed, 0 failed, 2 skipped (`100.0%` of executed), 103.15 s sequential |
+| API coverage (Activity 1) | 6/6 endpoints (`100.0%`), 20/21 testable status codes (`95.2%`, up from `90.5%`), 12/13 documented parameters (`92.3%`); weighted matrix improved from **50.4% → 77.2% (+26.8 pp)** across 13 rows via `TC_USERS_E2E_001` & `TC_OAUTH_E2E_001` |
+| Schema validation | **100% of `2xx` and `4xx` responses** validated with strict Zod schemas (`usersSchemas.ts`, `oauthSchemas.ts`, `notionSchemas.ts`) including discriminated `person`/`bot` and pagination invariants; 79/79 live passing |
+| Soft assertions & fail fast | `assertUserContractSoft()` using native `expect.soft()` + Zod issues exercised live in `TC_USERS_GET_016` (`[Contract]`); CLI `--bail=1` verified (95.03 s) + E2E flow-level `ctx.skip()` guards in `users.e2e.test.ts` and `oauth.e2e.test.ts` |
+| Parallel execution | Verified live with 2 workers (**49.99 s**, 2.06× faster) and 3 workers (**35.20 s**, 2.93× faster): 79/79 passed, 0 failures, 0 HTTP `429` retries |
+| Core unit tests | Added `core/utils/__tests__/logReporter.test.ts` (7 isolated tests): `logReporter.ts` 0% → **95.87% lines / 97.08% branches**, raising overall `core/` coverage from **47.35% → 78.14% lines** (106/106 unit tests passing) |
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -1043,7 +1209,7 @@ See the specific sections above (1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.3). Items for t
 
 | Team Member | Lab 06 Contributions & Implemented Scope | Section / Item Worked On | Additional Comments & Status |
 |---|---|---|---|
-| **Gabriel Marcos Guaman Ortuño** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
+| **Gabriel Marcos Guaman Ortuño** | Users & OAuth API coverage matrix (50.4% → 77.2%, +26.8 pp; status codes 90.5% → 95.2%) and 2 new E2E suites (`users.e2e.test.ts` `TC_USERS_E2E_001`, `oauth.e2e.test.ts` `TC_OAUTH_E2E_001`); strict Zod schema refinements (`usersSchemas.ts`, `oauthSchemas.ts`, 100% `2xx`/`4xx` coverage); native `expect.soft()` helper `assertUserContractSoft()` + live `[Contract]` test (`TC_USERS_GET_016`); CLI `--bail=1` verification and E2E flow-level fail-fast guards (`useUsersFlow`, `useOAuthFlow`); live sequential vs. parallel benchmarks (103.15 s → 49.99 s at 2w → 35.20 s at 3w, 0 failures, 0 429s); `core/utils/__tests__/logReporter.test.ts` bonus (7 tests, `logReporter.ts` 95.87% lines, total `core/` 47.35% → 78.14% lines) | 1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.2, 4.3, 5.1 (Users, OAuth & LogReporter scope) | Complete and live-verified against Notion (`79/79` executed passed, `2` skipped for interactive OAuth code; `106/106` unit tests passing; `tsc --noEmit` clean). Screenshots embedded from `caps/gabrielguaman/` |
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | Blocks coverage calculation (`scripts/blocksCoverage.ts` + `blocks_api_catalog.json`); 3 new E2E flows; strict Blocks schemas and error schemas; `SchemaValidator.issues` / `assertValidSoft`; soft-assertion helper and `TC_BLK_APP_019`; 65 + 9 new unit tests (core coverage 39.5 % → 45.1 %); fail-fast evidence; parallelism analysis; CI review findings; DataFactory (26 unit tests, 100 %) | 1.1, 1.2, 1.3, 2.1-2.3, 3.1, 3.2, 4.1-4.3, 5.1 (Blocks / core scope) | Offline work complete and verified (144 unit tests, typecheck OK). **Pending live run** for the new Blocks tests, the parallel runs (4.2) and the module results table (5.1.2). Screenshots to capture in `caps/karen/` |
 | **Sebastián Pereyra** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
