@@ -44,6 +44,11 @@ function createMockAxiosHandle(): MockAxiosHandle {
         }),
       },
     },
+    defaults: {
+      headers: {
+        common: {} as Record<string, unknown>,
+      },
+    },
   } as unknown as AxiosInstance;
 
   return {
@@ -404,6 +409,40 @@ describe('Core Unit Tests — RequestManager', () => {
       const timedResponse = responseInterceptor(responseWithoutStartTime) as TimedAxiosResponse;
       expect(timedResponse.durationMs).toBe(0);
       expect(loggerDebugSpy).toHaveBeenCalledWith('Response: 404 (0ms)');
+    });
+  });
+
+  describe('Multipart Client (getMultipartClient)', () => {
+    it('UT_REQ_MGR_019 - builds a multipart client with the bearer Authorization but no fixed Content-Type', () => {
+      const manager = RequestManager.getInstance();
+      const client = manager.getMultipartClient();
+
+      expect(client).toBe(createdHandles[0].instance);
+      expect(mockedAxiosCreate).toHaveBeenCalledTimes(1);
+
+      const passedConfig = mockedAxiosCreate.mock.calls[0][0] as CreateAxiosDefaults;
+      expect(passedConfig.headers).toMatchObject({
+        Accept: 'application/json',
+        Authorization: `Bearer ${MOCK_ENV_CONFIG.token}`,
+      });
+    });
+
+    it('UT_REQ_MGR_020 - reuses the cached multipart client across repeated calls', () => {
+      const manager = RequestManager.getInstance();
+      const first = manager.getMultipartClient();
+      const second = manager.getMultipartClient();
+
+      expect(first).toBe(second);
+      expect(mockedAxiosCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('UT_REQ_MGR_021 - uses a dedicated cache key so the multipart client differs from the default bearer client', () => {
+      const manager = RequestManager.getInstance();
+      const multipart = manager.getMultipartClient();
+      const defaultClient = manager.getDefaultClient();
+
+      expect(multipart).not.toBe(defaultClient);
+      expect(mockedAxiosCreate).toHaveBeenCalledTimes(2);
     });
   });
 });

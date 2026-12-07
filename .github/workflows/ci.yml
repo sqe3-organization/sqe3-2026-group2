@@ -16,6 +16,10 @@ on:
         type: choice
         default: regression
         options: [smoke, regression, e2e, blocks, pages, databases]
+      fail_fast:
+        description: "Stop at the first failed test (vitest --bail=1)"
+        type: boolean
+        default: false
 
 # Notion rate-limits per integration (~3 req/s): never run two live-API workflows at once.
 concurrency:
@@ -88,6 +92,11 @@ jobs:
       NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID }}
       NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
       OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
+      # Soft checks of the Pages module (check/assertChecks), one JSON line per case, published with logs/
+      PAGES_CHECK_LOG: logs/pages-checks.jsonl
+      # Fail fast (Lab 06, Activity 3). Pull requests stop at the first failed test to save time and
+      # Notion API quota. Pushes run the whole smoke suite so the summary shows every module and owner
+      BAIL: ${{ github.event_name == 'pull_request' && '--bail=1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -95,8 +104,9 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - run: mkdir -p logs
       - name: Run smoke suite
-        run: npm run test:smoke
+        run: npm run test:smoke -- $BAIL
       - name: Summary by module / owner
         if: always()
         run: npm run report:summary
@@ -142,6 +152,10 @@ jobs:
       NOTION_USER_ID: ${{ vars.NOTION_USER_ID }}
       OAUTH_REDIRECT_URI: ${{ vars.OAUTH_REDIRECT_URI }}
       SUITE: ${{ github.event.inputs.suite || 'regression' }}
+      PAGES_CHECK_LOG: logs/pages-checks.jsonl
+      # Fail fast only when it is requested in a manual run. Push to main and the nightly run
+      # always execute the full suite, because they need the complete list of failures
+      BAIL: ${{ github.event.inputs.fail_fast == 'true' && '--bail=1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -149,15 +163,16 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      - run: mkdir -p logs
       - name: Run selected suite
         run: |
           case "$SUITE" in
-            smoke)  npm run test:smoke ;;
-            e2e)    npm run test:e2e ;;
-            blocks)    npm run test:blocks ;;
-            pages)     npm run test:pages ;;
-            databases) npm run test:databases ;;
-            *)         npm run test:regression ;;
+            smoke)     npm run test:smoke -- $BAIL ;;
+            e2e)       npm run test:e2e -- $BAIL ;;
+            blocks)    npm run test:blocks -- $BAIL ;;
+            pages)     npm run test:pages -- $BAIL ;;
+            databases) npm run test:databases -- $BAIL ;;
+            *)         npm run test:regression -- $BAIL ;;
           esac
       - name: Summary by module / owner
         if: always()

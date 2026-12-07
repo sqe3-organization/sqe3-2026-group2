@@ -1,0 +1,780 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sqe3-group2/schemas/pages/pages_patch_schema.json",
+  "title": "PATCH /v1/pages/{page_id} - 200 Page object",
+  "description": "Response of a page update, including trash and restore (Notion-Version 2025-09-03).",
+  "type": "object",
+  "required": [
+    "object",
+    "id",
+    "created_time",
+    "last_edited_time",
+    "created_by",
+    "last_edited_by",
+    "parent",
+    "in_trash",
+    "icon",
+    "cover",
+    "properties",
+    "url"
+  ],
+  "properties": {
+    "object": {
+      "const": "page"
+    },
+    "id": {
+      "$ref": "#/$defs/uuid"
+    },
+    "created_time": {
+      "$ref": "#/$defs/dateTime"
+    },
+    "last_edited_time": {
+      "$ref": "#/$defs/dateTime"
+    },
+    "created_by": {
+      "$ref": "#/$defs/user"
+    },
+    "last_edited_by": {
+      "$ref": "#/$defs/user"
+    },
+    "parent": {
+      "$ref": "#/$defs/parent"
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "in_trash": {
+      "type": "boolean"
+    },
+    "is_locked": {
+      "type": "boolean"
+    },
+    "icon": {
+      "$ref": "#/$defs/icon"
+    },
+    "cover": {
+      "$ref": "#/$defs/cover"
+    },
+    "properties": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/propertyValue"
+      }
+    },
+    "url": {
+      "$ref": "#/$defs/uri"
+    },
+    "public_url": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/uri"
+        }
+      ]
+    },
+    "request_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "dateTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "uri": {
+      "type": "string",
+      "format": "uri"
+    },
+    "user": {
+      "type": "object",
+      "required": [
+        "object",
+        "id"
+      ],
+      "properties": {
+        "object": {
+          "const": "user"
+        },
+        "id": {
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "parent": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "page_id"
+            },
+            "page_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "type",
+            "page_id"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "data_source_id"
+            },
+            "data_source_id": {
+              "$ref": "#/$defs/uuid"
+            },
+            "database_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "type",
+            "data_source_id",
+            "database_id"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "database_id"
+            },
+            "database_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "type",
+            "database_id"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "block_id"
+            },
+            "block_id": {
+              "$ref": "#/$defs/uuid"
+            }
+          },
+          "required": [
+            "type",
+            "block_id"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "workspace"
+            },
+            "workspace": {
+              "const": true
+            }
+          },
+          "required": [
+            "type",
+            "workspace"
+          ]
+        }
+      ]
+    },
+    "icon": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "emoji",
+                "external",
+                "file",
+                "file_upload",
+                "custom_emoji",
+                "icon"
+              ]
+            },
+            "emoji": {
+              "type": "string",
+              "minLength": 1
+            },
+            "external": {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "$ref": "#/$defs/uri"
+                }
+              }
+            },
+            "file": {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "$ref": "#/$defs/uri"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cover": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "enum": [
+                "external",
+                "file",
+                "file_upload"
+              ]
+            },
+            "external": {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "$ref": "#/$defs/uri"
+                }
+              }
+            },
+            "file": {
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "$ref": "#/$defs/uri"
+                },
+                "expiry_time": {
+                  "$ref": "#/$defs/dateTime"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "propertyValue": {
+      "type": "object",
+      "required": [
+        "id",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "enum": [
+            "title",
+            "rich_text",
+            "number",
+            "select",
+            "multi_select",
+            "status",
+            "date",
+            "people",
+            "files",
+            "checkbox",
+            "url",
+            "email",
+            "phone_number",
+            "formula",
+            "relation",
+            "rollup",
+            "created_time",
+            "created_by",
+            "last_edited_time",
+            "last_edited_by",
+            "unique_id",
+            "verification",
+            "button",
+            "place"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "title"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "title"
+            ],
+            "properties": {
+              "title": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "rich_text"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "rich_text"
+            ],
+            "properties": {
+              "rich_text": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "number"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "number"
+            ],
+            "properties": {
+              "number": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "select"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "select"
+            ],
+            "properties": {
+              "select": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "multi_select"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "multi_select"
+            ],
+            "properties": {
+              "multi_select": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "status"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "date"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "date"
+            ],
+            "properties": {
+              "date": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "people"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "people"
+            ],
+            "properties": {
+              "people": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "files"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "files"
+            ],
+            "properties": {
+              "files": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "checkbox"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "checkbox"
+            ],
+            "properties": {
+              "checkbox": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "url"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "email"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "email"
+            ],
+            "properties": {
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "phone_number"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "phone_number"
+            ],
+            "properties": {
+              "phone_number": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "relation"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "relation"
+            ],
+            "properties": {
+              "relation": {
+                "type": "array"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "formula"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "formula"
+            ],
+            "properties": {
+              "formula": {
+                "type": "object",
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "created_time"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "created_time"
+            ],
+            "properties": {
+              "created_time": {
+                "$ref": "#/$defs/dateTime"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "last_edited_time"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "last_edited_time"
+            ],
+            "properties": {
+              "last_edited_time": {
+                "$ref": "#/$defs/dateTime"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "created_by"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "created_by"
+            ],
+            "properties": {
+              "created_by": {
+                "$ref": "#/$defs/user"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "last_edited_by"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "last_edited_by"
+            ],
+            "properties": {
+              "last_edited_by": {
+                "$ref": "#/$defs/user"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

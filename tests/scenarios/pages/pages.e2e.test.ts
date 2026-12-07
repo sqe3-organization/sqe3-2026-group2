@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import {
   startFlow,
   beginStep,
@@ -49,11 +49,20 @@ type Flow = ReturnType<typeof startFlow>;
 
 // Every flow gets its own context and moves its pages to the trash at the end
 function useFlow(id: string) {
-  const holder: { flow: Flow } = { flow: null as unknown as Flow };
+  const holder: { flow: Flow; failedStep?: string } = { flow: null as unknown as Flow };
   beforeAll(() => {
     expect(env('notionToken'), 'NOTION_TOKEN must be set').toBeTruthy();
     expect(env('rootPageId'), 'NOTION_ROOT_PAGE_ID must be set').toBeTruthy();
     holder.flow = startFlow(id);
+  });
+  // Fail fast inside the flow (Lab 06, Activity 3). Each step uses the data of the previous one,
+  // so once a step fails the next steps of the same flow are skipped instead of failing in cascade.
+  // Other flows keep running, and afterAll still moves the created pages to the trash
+  beforeEach((ctx) => {
+    if (holder.failedStep) ctx.skip(`${holder.failedStep} failed and the next steps depend on it`);
+    ctx.onTestFailed(() => {
+      holder.failedStep ??= ctx.task.name.split(' - ')[0];
+    });
   });
   afterAll(async () => {
     await cleanupCase(holder.flow);
@@ -546,6 +555,138 @@ describe('Activity #6 — Suite 06: Chained E2E Workflows (Pages)', { tags: ['pa
           await childCount(s.p),
           1,
           '[Data integrity] Only one page should exist under the parent'
+        );
+        assertChecks();
+      }
+    );
+  });
+  // ==========================================================================
+  // TC_E2E_012 — Rejected requests (400, 401, 404) across the page lifecycle
+  // Lab 06, Activity 1.3. Adds E2E coverage to the error status codes of every Pages endpoint
+  // ==========================================================================
+  describe('TC_E2E_012 — Rejected requests on every Pages endpoint leave the page unchanged', () => {
+    const h = useFlow('TC_E2E_012');
+    const s: NotionJson = { p: '', id: '', title: '', missing: '' };
+    const BAD_TOKEN = { token: 'ntn_invalid_token_000' };
+    // Same format as the page created in Step1 but with the last character changed, so it does not exist
+    const missingFrom = (id: string) => id.slice(0, -1) + (id.endsWith('0') ? '1' : '0');
+
+    it(
+      'TC_E2E_012_Step1 - [E2E] Create a parent page and a page under it',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_012_Step1');
+        s.p = await parent();
+        const r = await send('POST', '/v1/pages', cb(s.p));
+        s.title = cv.get('pageTitle');
+        stepOk(r, 200, 'Creating the page');
+        pageOk(r.json, 'Created page');
+        s.id = r.json?.id;
+        s.missing = missingFrom(s.id || '');
+        ok(s.id, 'The created page id should be passed to the next steps');
+        assertChecks();
+      }
+    );
+
+    it(
+      'TC_E2E_012_Step2 - [E2E] GET, GET property, PATCH and move with an invalid token return 401',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_012_Step2');
+        chk(
+          await getp(s.id, BAD_TOKEN),
+          401,
+          'unauthorized',
+          'GET page with an invalid token should return 401'
+        );
+        chk(
+          await prop(s.id, 'title', undefined, BAD_TOKEN),
+          401,
+          'unauthorized',
+          'GET property with an invalid token should return 401'
+        );
+        chk(
+          await patch(s.id, { properties: { title: tp(s.title + '-changed') } }, BAD_TOKEN),
+          401,
+          'unauthorized',
+          'PATCH with an invalid token should return 401'
+        );
+        chk(
+          await move(s.id, PARENT(s.p), BAD_TOKEN),
+          401,
+          'unauthorized',
+          'Move with an invalid token should return 401'
+        );
+        assertChecks();
+      }
+    );
+
+    it(
+      'TC_E2E_012_Step3 - [E2E] GET the page and check the rejected requests changed nothing',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_012_Step3');
+        const g = await getp(s.id);
+        stepOk(g, 200, 'GET with a valid token');
+        pageOk(g.json, 'Page after the rejected requests');
+        eq(
+          val(g.json?.properties?.title),
+          s.title,
+          '[Data integrity] The title should be unchanged'
+        );
+        eq(
+          nodash(g.json?.parent?.page_id),
+          nodash(s.p),
+          '[Data integrity] The parent should be unchanged'
+        );
+        assertChecks();
+      }
+    );
+
+    it(
+      'TC_E2E_012_Step4 - [E2E] Every endpoint returns 404 for a page id that does not exist',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_012_Step4');
+        chk(await getp(s.missing), 404, 'object_not_found', 'GET page should return 404');
+        chk(
+          await prop(s.missing, 'title'),
+          404,
+          'object_not_found',
+          'GET property should return 404'
+        );
+        chk(
+          await patch(s.missing, { properties: { title: tp('x') } }),
+          404,
+          'object_not_found',
+          'PATCH should return 404'
+        );
+        chk(await move(s.missing, PARENT(s.p)), 404, 'object_not_found', 'Move should return 404');
+        chk(
+          await send('POST', '/v1/pages', cb(s.missing, undefined, s.title + '-orphan')),
+          404,
+          'object_not_found',
+          'POST under a parent that does not exist should return 404'
+        );
+        assertChecks();
+      }
+    );
+
+    it(
+      'TC_E2E_012_Step5 - [E2E] GET property with an invalid page id returns 400 and the parent still has one page',
+      { tags: ['e2e', 'p2'], timeout: T },
+      async () => {
+        beginStep(h.flow, 'TC_E2E_012_Step5');
+        chk(
+          await prop('123', 'title'),
+          400,
+          'validation_error',
+          'GET property with an invalid page id should return 400'
+        );
+        eq(
+          await childCount(s.p),
+          1,
+          '[Data integrity] Only the page of Step1 should exist under the parent (no orphan page)'
         );
         assertChecks();
       }
