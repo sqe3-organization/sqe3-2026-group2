@@ -15,7 +15,7 @@ on:
         description: "Suite to run against Notion"
         type: choice
         default: regression
-        options: [smoke, regression, e2e, blocks, pages]
+        options: [smoke, regression, e2e, blocks, pages, databases]
 
 # Notion rate-limits per integration (~3 req/s): never run two live-API workflows at once.
 concurrency:
@@ -154,9 +154,10 @@ jobs:
           case "$SUITE" in
             smoke)  npm run test:smoke ;;
             e2e)    npm run test:e2e ;;
-            blocks) npm run test:blocks ;;
-            pages)  npm run test:pages ;;
-            *)      npm run test:regression ;;
+            blocks)    npm run test:blocks ;;
+            pages)     npm run test:pages ;;
+            databases) npm run test:databases ;;
+            *)         npm run test:regression ;;
           esac
       - name: Summary by module / owner
         if: always()

@@ -98,7 +98,7 @@ Two decisions make the metric reliable instead of inflated:
 
 | Level | How it is obtained | Command |
 |---|---|---|
-| 1, 2, 3 (per module) | `scripts/blocksCoverage.ts` parses every `it(...)` of the module, links each `BlocksAPI` call to the variable holding its response and reads the assertions on it (`expect(x.status).toBe(n)`, `assertNotionErrorContract(x, n, ...)`). Data-driven suites are expanded with `blocks_dataset.json`. The catalog of documented endpoints/codes/parameters is `main/api/resources/data/blocks_api_catalog.json`. | `npx tsx scripts/blocksCoverage.ts` (`--json` for machine output) |
+| 1, 2, 3 (per module) | `scripts/blocksCoverage.ts` parses every `it(...)` of the module, links each `BlocksAPI` call to the variable holding its response and reads the assertions on it (`expect(x.status).toBe(n)`, `assertNotionErrorContract(x, n, ...)`). Data-driven suites are expanded with `blocks_dataset.json`. The catalog of documented endpoints/codes/parameters is `main/api/resources/data/blocks_api_catalog.json`.<br><br>`scripts/databasesCoverage.ts` parses every `it(...)` AST in `tests/scenarios/databases/` and `tests/scenarios/search/` against `main/api/resources/data/databases_api_catalog.json` (expanding the 15 rows of `databases_invalid_ids.csv`), computing both the 5-level contract metrics (`--baseline` / live / `--include-conditional`) and the class status × test-type matrix (`20·Smoke + 30·Functional + 10·Boundary + 40·E2E`). | `npx tsx scripts/blocksCoverage.ts` (`--json` for machine output)<br>`npm run coverage:databases` (`--baseline`, `--include-conditional`, `--json`) |
 | 4 | Test title tags (`[Happy Path]`, `[Negative]`, `[Boundary]`, `[Contract]`, `[E2E]`) | `vitest run -t "\[E2E\]"` |
 | 5 | `@vitest/coverage-v8` over `core/**/*.ts` | `npm run test:coverage` |
 
@@ -108,6 +108,11 @@ npm run test:coverage
 
 # API coverage of the Blocks module (static analysis of the scenarios, no network needed)
 npx tsx scripts/blocksCoverage.ts
+
+# API coverage of Databases & Search (AST + CSV dataset analysis, baseline vs live vs conditional)
+npx tsx scripts/databasesCoverage.ts --baseline
+npm run coverage:databases
+npx tsx scripts/databasesCoverage.ts --include-conditional
 ```
 
 **Limitation (stated on purpose):** levels 1-3 are computed statically, i.e. a status code counts as "exercised" when a test *asserts* it, not when a run actually received it. The live run (`npm run test:blocks`) confirms that those tests pass; a failing or skipped test (for example one guarded by `it.skipIf` when a token is missing) lowers the *real* coverage even if the static figure does not.
@@ -130,6 +135,20 @@ No Blocks-specific criterion is needed: Blocks follows the team standard above. 
 
 The parameters and status codes of the append and retrieve-children endpoints were read from the OpenAPI fragment that Notion publishes in its API reference; the other three endpoints are marked in the catalog (`specVerifiedFor`) as pending confirmation by the sync script proposed in 2.2.
 
+#### Sebastián Pereyra - Databases & Search
+
+Databases & Search evaluates **both** the team's 5-level contract catalog (`scripts/databasesCoverage.ts` + `main/api/resources/data/databases_api_catalog.json`) and the status × test-type matrix (`Row = 20·Smoke + 30·Functional + 10·Boundary + 40·E2E`) across the 5 module operations (`Notion-Version: 2025-09-03`):
+
+| Endpoint | Wrapper Method | Testable Status Codes | Documented Parameters (33 total) |
+|---|---|---|---|
+| `POST /v1/databases` | `DatabasesAPI.createDatabase` | `200, 400, 401, 403, 404` | `Notion-Version`, `parent`, `title`, `description`, `is_inline`, `icon`, `cover`, `initial_data_source` |
+| `GET /v1/databases/{database_id}` | `DatabasesAPI.getDatabase` | `200, 400, 401, 403, 404` | `database_id`, `Notion-Version` |
+| `PATCH /v1/databases/{database_id}` | `DatabasesAPI.updateDatabase` | `200, 400, 401, 403, 404` | `database_id`, `Notion-Version`, `parent`, `title`, `description`, `is_inline`, `icon`, `cover`, `in_trash`, `archived` *(legacy)* |
+| `POST /v1/data_sources/{data_source_id}/query` | `DatabasesAPI.queryDatabase` | `200, 400, 401, 403, 404` | `database_id`, `Notion-Version`, `filter`, `sorts`, `start_cursor`, `page_size`, `filter_properties` |
+| `POST /v1/search` | `SearchAPI.search` | `200, 400, 401, 403` *(no path ID for `404`)* | `Notion-Version`, `query`, `sort`, `filter`, `start_cursor`, `page_size` |
+
+Two honesty guards are built into `scripts/databasesCoverage.ts`: (1) `POST /v1/search` has 4 testable codes (`404` is not applicable without a path ID, giving 24 testable pairs instead of 25, while keeping the 60-code denominator visible), and (2) tests guarded by `it.skipIf(...)` (such as `TC_DB_E2E_003` when `NOTION_TOKEN_READ_ONLY` is unset) are excluded from the **executed-live** metric and only counted under `--include-conditional`.
+
 ---
 
 ### 1.2 Coverage Calculation of the Automated Tests
@@ -140,7 +159,7 @@ The parameters and status codes of the append and retrieve-children endpoints we
 |---|---:|---:|---:|
 | Pages | | | |
 | Blocks | 5 | 5 | **100.0** |
-| Databases & Search | | | |
+| Databases & Search | 5 | 5 | **100.0** |
 | Users & OAuth | | | |
 | Data Sources, Comments & File Uploads | | | |
 | **Total** | | | |
@@ -153,7 +172,7 @@ The parameters and status codes of the append and retrieve-children endpoints we
 |---|---|---:|---|---:|
 | Pages | | | | |
 | Blocks | 20 / 25 (testable) · 22 / 60 (all documented) | **80.0** (testable) · 36.7 (all) | 16 / 19 | **84.2** |
-| Databases & Search | | | | |
+| Databases & Search | 18 / 24 (testable) · 18 / 60 (all documented) | **75.0** (testable) · 30.0 (all) | 25 / 33 | **75.8** |
 | Users & OAuth | | | | |
 | Data Sources, Comments & File Uploads | | | | |
 | **Total** | | | | |
@@ -172,6 +191,8 @@ The parameters and status codes of the append and retrieve-children endpoints we
 | **All files** | 39.46 → **45.05** | 36.94 → **40.95** | 57.44 → **64.00** | 39.69 → **45.45** |
 
 Measured with `npm run test:coverage` on the ZIP snapshot of the repo: **70 → 144 unit tests, all passing** (the new ones: 9 for `SchemaValidator`, 65 for the strict Blocks schemas and the soft-assertion helper). Arrows show *before → after* this laboratory. `assertions.ts` (53 lines) and `logReporter.ts` (97 lines) are still at 0 % and are the next unit-test targets; together they are 150 of the 273 measured lines. Numbers must be re-run on the full repository (other members may have added unit tests under `tests/unit/core/`).
+
+*Verified live run on `week_6_sebastianpereyra` (`npm run test:coverage`):* **70 → 76 unit tests passing (`5/5` files)** after adding `core/utils/__tests__/schemaValidator.soft.test.ts` (6 tests covering `validate`, `assertValid`, `issues`, and `assertValidSoft`), bringing `core/utils/schemaValidator.ts` to **100 %** across Lines / Branches / Functions / Statements and total `core/` line coverage from **39.46 % → 45.05 %** (`45.25 %` statements, `41.50 %` branches, `64.00 %` functions). Threshold enforced in `vitest.config.mts`.
 
 <!-- ![Coverage Report](./caps/<member>/act1_coverage.png) -->
 
@@ -197,6 +218,21 @@ Measured with `npm run test:coverage` on the ZIP snapshot of the repo: **70 → 
 
 <!-- ![Coverage Report](./caps/karen/act1_coverage.png) -->
 
+#### Sebastián Pereyra - Databases & Search
+
+**Baseline before Lab 06 E2E (`npx tsx scripts/databasesCoverage.ts --baseline`, 54 existing executions including 15 CSV rows):**
+
+| Endpoint | Tests | Status Codes Exercised (Testable) | Missing Codes | Parameters Exercised | Missing Parameters | Matrix Score (%) |
+|---|---:|---|---|---|---|---:|
+| `POST /v1/databases` | 10 | 200, 400, 401, 404 | `403` | 7 / 8 | `description` | 30.0 |
+| `GET /v1/databases/{database_id}` | 28 | 200, 400, 401, 404 | `403` | 2 / 2 | – | 42.0 |
+| `PATCH /v1/databases/{database_id}` | 11 | 200, 400, 401, 404 | `403` | 7 / 10 | `parent`, `is_inline`, `archived` | 46.0 |
+| `POST /v1/data_sources/{id}/query` | 4 | 200, 400, 404 | `401`, `403` | 3 / 7 | `filter`, `sorts`, `start_cursor`, `filter_properties` | 24.0 |
+| `POST /v1/search` | 9 | 200, 400, 401 *(+422)* | `403` | 6 / 6 | – | 32.0 |
+| **Total / Average** | **54** | **18 / 24 (75.0 %)** | `401` (query), `403` (×5) | **25 / 33 (75.8 %)** | **8 params** | **34.8 %** |
+
+*(Note: during the baseline live run, `TC_DB_POST_002` failed with `400 validation_error` because Notion now rejects `cover` on `is_inline: true` databases; fixed in `databases.create.test.ts` by validating `is_inline: true` with `icon` and full-page `is_inline: false` with `icon` and `cover`.)*
+
 ---
 
 ### 1.3 Coverage Improvement with End-to-End API Tests
@@ -213,6 +249,11 @@ The Blocks module already had three E2E flows (`TC_BLK_DEL_012` lifecycle, `TC_B
 | `TC_BLK_E2E_003` **new** | Blocks | Full token creates block → read-only token: GET block 200, GET children 200, append/update/delete **403** → full token verifies block untouched | all 5 | `blocks.e2e.test.ts` |
 | `TC_BLK_E2E_004` **new** | Blocks | Insert-only token appends 200 → same token GET block/children **403** → full token reads the block 200 | append, get, children | `blocks.e2e.test.ts` |
 | `TC_BLK_E2E_005` **new** | Blocks | Append A,B → insert C `position: start` → D `after_block: A.id` → E `position: end` → GET children = `C,A,D,B,E` | append, children | `blocks.e2e.test.ts` |
+| `TC_DB_PATCH_010` *(existing)* | Databases | Seed DB title → send rejected `PATCH` (`missing_version`) → `GET` confirms state unaltered | `POST`, `PATCH`, `GET` | `databases.update.test.ts` |
+| `TC_SEARCH_009` *(existing)* | Databases & Search | Create DB → poll `POST /search` until discovered → `PATCH in_trash: true` | `POST /databases`, `POST /search`, `PATCH` | `search.test.ts` |
+| `TC_DB_E2E_001` **new** | Databases & Search | `POST /databases` (`description`, `is_inline: false`, `icon`) → `GET` → `PATCH` (`is_inline: true`, `description`) → `PagesAPI.createPage` ×2 rows → `queryDatabase` (`sorts`, `page_size=1`, `start_cursor`, `filter`) → trash & restore | `POST /databases`, `GET`, `PATCH`, `Pages`, `data_sources/query` | `databases.e2e.test.ts` |
+| `TC_DB_E2E_002` **new** | Databases & Search | Seed DB → `401 unauthorized`, `400`, `404` error-contract flows across all 5 endpoints → `GET` confirms DB state untouched | all 5 Databases & Search endpoints | `databases.e2e.test.ts` |
+| `TC_DB_E2E_003` **new** *(skipIf no `NOTION_TOKEN_READ_ONLY`)* | Databases & Search | Read-only token gets `403 restricted_resource` on `POST`/`PATCH` → full token `GET` confirms DB untouched | `POST`, `PATCH`, `GET` | `databases.e2e.test.ts` |
 
 `E2E_003` and `E2E_004` use the capability-restricted tokens already defined for the Pages module (`NOTION_TOKEN_READ_ONLY`, `NOTION_TOKEN_INSERT_ONLY`) and are guarded with `it.skipIf(...)`, so they skip instead of failing when the token is not configured. **They are not yet executed against Notion** (the author has no access to the workspace from the analysis environment); expected behavior follows the capabilities guide (read content / insert content / update content) and must be confirmed in the first live run.
 
@@ -222,7 +263,7 @@ The Blocks module already had three E2E flows (`TC_BLK_DEL_012` lifecycle, `TC_B
 |---|---:|---:|---:|
 | Pages | | | |
 | Blocks | 84.2 (parameters) · 80.0 (status codes, testable) · 100.0 (endpoints) | 89.5 (parameters) · **100.0** (status codes, testable) · 100.0 (endpoints) | +5.3 pp parameters · **+20.0 pp** status codes · 0 endpoints |
-| Databases & Search | | | |
+| Databases & Search | 75.8 (parameters) · 75.0 (status codes, testable) · 100.0 (endpoints) · 34.8 (class matrix) | **90.9** (parameters) · **79.2** (testable live; 87.5 w/ `403`) · 100.0 (endpoints) · **58.8** (class matrix) | **+15.1 pp** parameters · **+4.2 pp** status codes (+12.5 pp w/ `403`) · **+24.0 pp** class matrix |
 | Users & OAuth | | | |
 | Data Sources, Comments & File Uploads | | | |
 | **Total** | | | |
@@ -248,6 +289,21 @@ Remaining gaps, with justification: `notifications` (silent-mode flag, needs a u
 **Caveat:** "after" is the *projected* figure from static analysis of the new tests; it becomes real only when `TC_BLK_E2E_003/004/005` pass in a live run with the two restricted tokens available (see the CI finding in 5.1.5: they are not exported to the workflow yet).
 
 <!-- ![E2E Execution](./caps/karen/act1_e2e.png) -->
+
+#### Sebastián Pereyra - Databases & Search
+
+Measured with `npm run coverage:databases` and verified live via `npm run test:databases:e2e` (**58/58 active tests passed**, 1 skipped `TC_DB_E2E_003` because `NOTION_TOKEN_READ_ONLY` is unset in `.env`):
+
+| Metric (Databases & Search) | Baseline | After (Executed Live) | After (w/ `NOTION_TOKEN_READ_ONLY`) | Difference (Live) |
+|---|---:|---:|---:|---|
+| Endpoints | 5 / 5 (100.0 %) | 5 / 5 (100.0 %) | 5 / 5 (100.0 %) | 0 |
+| Status codes, testable (24 pairs) | 18 / 24 (75.0 %) | **19 / 24 (79.2 %)** | 21 / 24 (87.5 %) | **+1 pair** (`401` on `queryDatabase`) |
+| Status codes, all documented (60 pairs) | 18 / 60 (30.0 %) | 19 / 60 (31.7 %) | 21 / 60 (35.0 %) | +1 pair |
+| Parameters | 25 / 33 (75.8 %) | **30 / 33 (90.9 %)** | 30 / 33 (90.9 %) | **+5 params** (`description`, `is_inline`, `filter`, `sorts`, `start_cursor`) |
+| Weighted total (0.40 / 0.35 / 0.25) | 85.2 % | **90.4 %** | 93.3 % | **+5.2 pp** |
+| Class matrix average (`20·S + 30·F + 10·B + 40·E2E`) | 34.8 % | **58.8 %** | 62.0 % | **+24.0 pp** |
+
+Remaining parameter gaps (`3 / 33`): `PATCH.parent` (moving database parents), `PATCH.archived` (legacy alias of `in_trash`, already verified via `in_trash`), and `queryDatabase.filter_properties` (query-string property projection). Remaining status gap: `403 restricted_resource` (implemented in `TC_DB_E2E_003`, pending `NOTION_TOKEN_READ_ONLY` secret).
 
 ---
 
@@ -362,7 +418,7 @@ export function notionErrorSchemaFor(status) {               // code limited to 
 |---|---|---|---|
 | Pages | | | |
 | Blocks | all 5 endpoints (list and single block responses) | `StrictBlockObjectSchema`, `StrictBlockChildrenListSchema`, `notionErrorSchemaFor(status)` (`blocksStrictSchemas.ts`); legacy `BlockObjectSchema`, `BlockChildrenListSchema` (`blocksSchemas.ts`) | Legacy: all 64 existing scenarios (`SchemaValidator.assertValid` on every 200). Strict: `TC_BLK_APP_019`, `TC_BLK_E2E_003/004/005`. Errors: `assertNotionErrorContract` in 44 negative assertions |
-| Databases & Search | | | |
+| Databases & Search | `POST /v1/databases`, `GET /v1/databases/{id}`, `PATCH /v1/databases/{id}`, `POST /v1/data_sources/{id}/query`, `POST /v1/search`, error responses | `StrictDatabaseObjectSchema`, `StrictDatabaseQueryListSchema`, `StrictSearchListSchema`, `notionDatabaseErrorSchemaFor(status)` (`databasesStrictSchemas.ts`); legacy `DatabaseObjectSchema`, `SearchListSchema` (`databasesSchemas.ts`) | Legacy: all 54 baseline scenarios. Strict: `TC_DB_CONTRACT_001` (via `assertDatabaseContractSoft`, `assertDatabaseQueryListContractSoft`, `assertSearchListContractSoft`), `TC_DB_CONTRACT_002`, `TC_DB_E2E_001/002` (`assertStrictDatabaseErrorContract`) |
 | Users & OAuth | | | |
 | Data Sources, Comments & File Uploads | | | |
 
@@ -393,6 +449,21 @@ export function notionErrorSchemaFor(status) {               // code limited to 
 **Results (offline, no Notion needed):** 65 new unit tests all passing, 144 in the whole unit project; `schemaValidator.ts` from 0 % to 100 % coverage. The tests include 27 valid block fixtures (one per type with a dedicated schema), 13 contract violations with their exact error path, the 6 parent types, 11 error statuses × every documented code, and the cross-status rejection (a `404` code under `400` fails). **Not yet confirmed live:** the strict schemas have been validated against fixtures built from the published OpenAPI, not against real responses of version `2025-09-03`. The tolerance points (`archived`, `icon`, `is_toggleable` optional) exist for that reason; the first live run of `TC_BLK_APP_019` will confirm or correct them, and any mismatch must be recorded here as a schema finding.
 
 <!-- ![Schema Validation](./caps/karen/act2_schema.png) -->
+
+#### Sebastián Pereyra - Databases & Search
+
+`main/api/resources/schemas/databasesStrictSchemas.ts` replaces the permissive `.passthrough()` and `z.record(z.string(), z.unknown())` fields of `databasesSchemas.ts` with contract-grade Zod v4 validation:
+
+| Aspect | Legacy (`databasesSchemas.ts`) | Strict (`databasesStrictSchemas.ts`) |
+|---|---|---|
+| Timestamps & URLs | non-empty strings | `StrictIsoDateTimeSchema` (ISO-8601 regex + parseable check) and `z.string().url()` |
+| `parent` | `type` enum + optional IDs without cross-check | `StrictParentSchema` with `.superRefine` verifying that the matching ID key (or `workspace: true`) is present |
+| `title` & `description` | `z.array(z.record(...))` | `StrictRichTextItemSchema` (`text`, `mention`, `equation`, `plain_text`, `annotations` color enum, 2000-char limit) |
+| `icon` & `cover` | untyped records | `StrictIconSchema` (`emoji`, `external`, `file`, `custom_emoji`) and `StrictCoverSchema` (`external`, `file`) with payload checks |
+| Query & Search results | `z.record(z.string(), z.unknown())` | `StrictDatabaseQueryListSchema` and `StrictSearchListSchema` typing `object`, `id`, timestamps, and `parent` |
+| Error `code` | any non-empty string | `notionDatabaseErrorSchemaFor(status)` constraining `code` to `DATABASES_ERROR_CODES_BY_STATUS[status]` |
+
+**Live verification against Notion `2025-09-03`:** `TC_DB_CONTRACT_001`, `TC_DB_CONTRACT_002`, `TC_DB_E2E_001`, and `TC_DB_E2E_002` all passed against live API responses, confirming strict compatibility with real Database, Data Source Query, Search, and error payloads. During live execution, `TC_DB_POST_002` surfaced a documented business validation rule: Notion rejects `cover` when `is_inline: true` (`400 validation_error: "Cover images are not supported for inline databases. Only full-page databases can have covers."`), so the scenario was split to validate inline+icon and full-page+cover independently.
 
 ---
 
@@ -429,6 +500,8 @@ npx vitest run --project unit a.test.ts b.test.ts --bail=1     # with bail
 # Proposed scripts (package.json)
 "test:smoke:failfast": "vitest run --project scenarios -t \"@smoke|\\[Smoke\\]\" --bail=1"
 "test:blocks:failfast": "vitest run tests/scenarios/blocks --bail=1"
+"test:databases:failfast": "vitest run tests/scenarios/databases tests/scenarios/search --bail=1"
+"test:databases:smoke:failfast": "vitest run tests/scenarios/databases tests/scenarios/search -t \"\\[Smoke\\]\" --bail=1"
 ```
 
 | Run | Tests executed | Result |
@@ -451,6 +524,19 @@ For CI, `smoke` would call `npm run test:smoke:failfast`; `regression` keeps `np
 #### Karen Ivonne Cruz Alvarez - Blocks
 
 For Blocks, fail-fast is most useful on `TC_BLK_*` tagged `@smoke` (5 tests, one per endpoint): if the first call fails because of a bad token or an unshared parent page (`PARENT_PAGE_ID`), the `beforeAll` of every suite fails and the remaining 60+ tests would only repeat the same error. It is **not** applied to the Blocks regression because the data-driven suites (`blocks_dataset.json`) are designed to report each rejected payload independently.
+
+#### Sebastián Pereyra - Databases & Search
+
+- Added `test:databases:failfast` and `test:databases:smoke:failfast` (`--bail=1`) to `package.json`.
+- **Live verification (`npm run test:databases:smoke:failfast`):** 6/6 Smoke cases passed across `search`, `databases.update`, `databases.create`, `databases.get`, and `databases.query` (`25.62s`).
+- **Controlled failure comparison (running Smoke with an invalid `NOTION_TOKEN`):**
+
+| Run Mode | Files Executed | Tests Result | Duration | Impact |
+|---|---|---|---|---|
+| Without `--bail` | `5` failed \| `3` skipped (`8`) | `2 failed \| 57 skipped (59)` | `9.02s` | `3` extra `beforeAll` hooks (`update`, `get`, `query`) wasted `POST /databases` calls that failed `401` |
+| With `--bail=1` | **`1` failed (`8`)** | **`1 failed \| 8 skipped (9)`** | **`1.71s`** | Stopped immediately on `TC_SEARCH_001` (`-81.0%` duration); remaining 7 files never launched |
+
+Fail-fast is recommended for `test:databases:smoke:failfast`, and **not** for `test:databases:regression` or `databases.data-driven.test.ts` (so all 15 CSV invalid-ID vectors report independently).
 
 ---
 
@@ -507,6 +593,12 @@ assertBlockContractSoft(list.results[0], { type: 'paragraph', text: 'Soft paragr
 
 `TC_BLK_APP_019 - [Contract] @P2` (new, `blocks.soft.test.ts`) appends a paragraph, a heading, a to-do, a toggle with a nested child and a divider, then verifies the full contract of the five returned blocks. The helper `assertBlockContractSoft` is unit-tested offline (3 tests, including one that stubs `expect.soft` to prove that all wrong fields are recorded). The live run is pending.
 
+#### Sebastián Pereyra - Databases & Search
+
+- Implemented `SchemaValidator.issues()` and `SchemaValidator.assertValidSoft()` in `core/utils/schemaValidator.ts`, backed by 6 unit tests in `core/utils/__tests__/schemaValidator.soft.test.ts` (`6/6` passing, `100%` coverage on `schemaValidator.ts`, including `UNIT_SV_006` stubbing `expect.soft` to prove 3 simultaneous field failures are recorded in one call).
+- Added module soft-assertion helpers in `tests/hooks/databases/databasesHooks.ts`: `assertDatabaseContractSoft`, `assertDatabaseQueryListContractSoft`, and `assertSearchListContractSoft`.
+- Created `tests/scenarios/databases/databases.contract.test.ts` (`TC_DB_CONTRACT_001` and `TC_DB_CONTRACT_002`), keeping hard `expect` for preconditions (`status === 200`, `createdId`) and soft assertions for independent response fields (`title`, `description`, `is_inline`, `icon`, `cover`, `in_trash`, `data_sources`, and strict schema checks). Verified live against Notion (`2/2` passing).
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -555,9 +647,9 @@ npx tsx scripts/summarizeResults.ts reports/test-results.json
 
 | Run | Mode | Workers | Total Tests | Passed | Failed | Skipped | Duration |
 |---|---|---:|---:|---:|---:|---:|---:|
-| 1 | Sequential | 1 | | | | | |
-| 2 | Parallel | | | | | | |
-| 3 | Parallel | | | | | | |
+| 1 *(Databases & Search)* | Sequential (`npm run test:databases`) | 1 | 59 | 58 | 0 | 1 | 152.21s |
+| 2 *(Databases & Search)* | Parallel (`--file-parallelism --maxWorkers=2`) | 2 | 59 | 58 | 0 | 1 | 61.39s |
+| 3 *(Databases & Search)* | Parallel (`--file-parallelism --maxWorkers=4`) | 4 | 59 | 58 | 0 | 1 | 33.35s |
 
 <!-- ![Parallel Execution](./caps/<member>/act4_parallel.png) -->
 
@@ -596,6 +688,19 @@ npx tsx scripts/summarizeResults.ts reports/test-results.json
 
 <!-- ![Parallel Execution](./caps/karen/act4_parallel.png) -->
 
+#### Sebastián Pereyra - Databases & Search
+
+Measured live across all 8 files (`59` tests: `58` active + `1` conditional `TC_DB_E2E_003` skipped without `NOTION_TOKEN_READ_ONLY`) using `--file-parallelism --maxWorkers=2` and `--maxWorkers=4`:
+
+- **Observed speedup:** `152.21s` (1 worker) → **`61.39s`** (2 workers, **`2.48×`** faster) → **`33.35s`** (4 workers, **`4.56×`** faster), with **58/58 passed and zero HTTP `429` errors** across both parallel runs.
+- **Why Databases & Search succeeded at 2–4 workers:**
+  1. **Isolated fixtures per file:** `createDatabaseFixture()` provisions a separate database per suite and each worker maintains its own `createdDatabaseIds` cleanup list in process memory, preventing cross-file data collisions.
+  2. **Natural latency pacing:** real Notion responses (`300–1300 ms`) combined with `throttleDatabasesRequest(350)` kept each worker at ~`0.7–1.2 req/s`, so 4 workers averaged ~`2.7 req/s` across the `33.35s` run (within Notion's ~3 req/s burst tolerance).
+- **Remaining parallel risks observed/analyzed:**
+  1. **Shared workspace search window (`POST /search`):** while 4 workers create/trash databases concurrently under `PARENT_PAGE_ID`, `TC_SEARCH_004` (`last_edited_time` sort) and `TC_SEARCH_005` (`start_cursor`) scan a mutating workspace index.
+  2. **Multi-module contention:** running Databases & Search *together* with Pages/Blocks (`test:regression:parallel`) would multiply concurrent workers above Notion's ~3 req/s bucket and trigger `429` without centralized `Retry-After` handling in `RequestManager`.
+- **Recommendation:** `test:databases:parallel` (`--file-parallelism --maxWorkers=2`) is safe as an opt-in local script for Databases & Search (`2.48×` speedup with moderate API load), while keeping `fileParallelism: false` as the default for full team regression in CI.
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -626,10 +731,10 @@ Review based on the repository snapshot in the ZIP, the `vitest.config.mts`, `ci
 |---|---:|---:|---:|---:|---:|
 | Pages | | | | | |
 | Blocks | 68 declarations *(64 existing + 4 new)* + 23 dataset rows | *pending live run* | *pending* | *pending* | *pending* |
-| Databases & Search | | | | | |
+| Databases & Search | 59 *(8 files, incl. 15 CSV + E2E + Contract)* | 58 | 0 | 1 (`TC_DB_E2E_003`) | **100.0** *(of 58 executed)* |
 | Users & OAuth | | | | | |
 | Data Sources, Comments & File Uploads | | | | | |
-| Unit tests (`core` + new) | 144 | 144 | 0 | 0 | **100.0** |
+| Unit tests (`core`, `week_6_sebastianpereyra`) | 76 *(70 baseline + 6 `SchemaValidator`)* | 76 | 0 | 0 | **100.0** |
 | **Total** | | | | | |
 
 *Unit row measured. The module rows must be filled with `npm run report:summary` after the live run (the table above has the same columns as that script's output).*
@@ -653,8 +758,8 @@ Three reporters plus console are configured once for all projects: **HTML** (`re
 Findings:
 1. **Missing environment variables.** `.env.example` defines `NOTION_TOKEN_READ_ONLY`, `NOTION_TOKEN_INSERT_ONLY`, `NOTION_TOKEN_B`, `NOTION_REVOKED_TOKEN` and `NOTION_STATUS_DATA_SOURCE_ID`, but none is exported in the `smoke` or `regression` job. Every test guarded by them is **silently skipped in CI**, including the new `TC_BLK_E2E_003/004` that bring Blocks to 100 % testable status coverage. Fix: add the five secrets to the repository and to both `env:` blocks.
 2. `NOTION_VERSION` falls back to `2025-09-03`; add a periodic job (or a manual dispatch input) that runs the suite against the latest published version to catch drift early.
-3. `workflow_dispatch` offers `blocks` and `pages` but not `databases`/`users`: the `test:databases` script exists and is not selectable.
-4. `quality` publishes `coverage/` and `reports/`, but no coverage **threshold on the new** `schemaValidator.ts`; add it to `vitest.config.mts` now that it is at 100 %.
+3. `workflow_dispatch` offers `blocks` and `pages` but not `databases`/`users`: the `test:databases` script exists and is not selectable. *(Fixed for Databases in `.github/workflows/ci.yml`: `databases` added to `workflow_dispatch.inputs.suite.options` and `case "$SUITE"`.)*
+4. `quality` publishes `coverage/` and `reports/`, but no coverage **threshold on the new** `schemaValidator.ts`; add it to `vitest.config.mts` now that it is at 100 %. *(Fixed in `vitest.config.mts`: `core/utils/schemaValidator.ts` 100 % threshold added.)*
 
 #### 5.1.6 Automated Continuous Test Execution
 
@@ -682,6 +787,13 @@ Next steps, in order of value: (1) export the missing secrets in `ci.yml`; (2) u
 
 See the specific sections above (1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.3). Items for this scope: Blocks API coverage, E2E flows, strict schemas, soft assertions, fail-fast evidence, parallel-execution analysis, and the DataFactory quality gate (26 unit tests, 100 %).
 
+#### Sebastián Pereyra - Databases & Search (and Logger / SchemaValidator)
+
+- **Databases & Search (`59` tests, `8` files):** fixed `TC_DB_POST_002` (inline DB cover restriction) and `TC_SEARCH_009` teardown untracking; built `scripts/databasesCoverage.ts` + `databases_api_catalog.json` (`75.8% → 90.9%` parameters, `75.0% → 79.2%` live testable codes, `34.8% → 58.8%` class matrix); added `TC_DB_E2E_001/002/003`, `databasesStrictSchemas.ts`, and `TC_DB_CONTRACT_001/002` with soft assertions.
+- **Core utilities:** extended `core/utils/schemaValidator.ts` (`issues`, `assertValidSoft`) with 6 unit tests (`100%` coverage, threshold enforced in `vitest.config.mts`); `core/utils/logger.ts` remains at `100%` (8 unit tests).
+- **Execution & CI:** measured `--bail=1` fail-fast (`9.02s → 1.71s`), 2-worker (`61.39s`) and 4-worker (`33.35s`) parallel runs (`58/58` passed, 0 failures), and exposed `databases` in `.github/workflows/ci.yml` `workflow_dispatch`.
+- **Remaining gap:** `core/utils/logReporter.ts` (owned from Lab 04) and `core/utils/assertions.ts` still have `0%` unit coverage and are the next priority to bring `core/` above `45.05%`.
+
 ---
 
 <div style="page-break-after: always;"></div>
@@ -693,5 +805,5 @@ See the specific sections above (1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.3). Items for t
 | **Gabriel Marcos Guaman Ortuño** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Valentina Molina Bustillos** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
 | **Karen Ivonne Cruz Alvarez** | Blocks coverage calculation (`scripts/blocksCoverage.ts` + `blocks_api_catalog.json`); 3 new E2E flows; strict Blocks schemas and error schemas; `SchemaValidator.issues` / `assertValidSoft`; soft-assertion helper and `TC_BLK_APP_019`; 65 + 9 new unit tests (core coverage 39.5 % → 45.1 %); fail-fast evidence; parallelism analysis; CI review findings; DataFactory (26 unit tests, 100 %) | 1.1, 1.2, 1.3, 2.1-2.3, 3.1, 3.2, 4.1-4.3, 5.1 (Blocks / core scope) | Offline work complete and verified (144 unit tests, typecheck OK). **Pending live run** for the new Blocks tests, the parallel runs (4.2) and the module results table (5.1.2). Screenshots to capture in `caps/karen/` |
-| **Sebastián Pereyra** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |
+| **Sebastián Pereyra** | API coverage analyzer (`scripts/databasesCoverage.ts` + `databases_api_catalog.json`, baseline vs live vs conditional + class matrix); new E2E flows (`TC_DB_E2E_001/002/003`) & fixed `TC_DB_POST_002`; strict Databases & Search Zod schemas (`databasesStrictSchemas.ts`); `SchemaValidator.issues` / `assertValidSoft` + 6 unit tests (`100%` coverage + threshold in `vitest.config.mts`); soft-assertion helpers & `TC_DB_CONTRACT_001/002`; fail-fast scripts & controlled `--bail=1` evidence (`9.02s → 1.71s`); live 2-worker (`61.39s`) and 4-worker (`33.35s`) parallel runs (`58/58` passed); added `databases` to `ci.yml` `workflow_dispatch` | 1.1, 1.2, 1.3, 2.3, 3.1, 3.2, 4.2, 4.3, 5.1 (Databases & Search / Core scope) | All offline and live runs verified against Notion `2025-09-03` (`58/58` executed passed, `1` skipped `TC_DB_E2E_003` without `NOTION_TOKEN_READ_ONLY`; `76/76` unit tests passed, `45.05%` `core/` line coverage, typecheck & lint clean) |
 | **Kevin Uruchi** | <!-- TODO --> | <!-- TODO --> | <!-- TODO --> |

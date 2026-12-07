@@ -1,0 +1,72 @@
+{
+  "module": "Databases & Search",
+  "owner": "Sebastián Pereyra",
+  "notionVersion": "2025-09-03",
+  "allDocumentedStatusCodes": [200, 400, 401, 403, 404, 406, 409, 429, 500, 503, 504, 529],
+  "matrixStatusCodes": [200, 400, 401, 403, 404],
+  "endpoints": [
+    {
+      "id": "POST /v1/databases",
+      "methodName": "createDatabase",
+      "description": "Create a database container under a parent page",
+      "testableStatusCodes": [200, 400, 401, 403, 404],
+      "parameters": [
+        "Notion-Version",
+        "parent",
+        "title",
+        "description",
+        "is_inline",
+        "icon",
+        "cover",
+        "initial_data_source"
+      ]
+    },
+    {
+      "id": "GET /v1/databases/{database_id}",
+      "methodName": "getDatabase",
+      "description": "Retrieve a database container object",
+      "testableStatusCodes": [200, 400, 401, 403, 404],
+      "parameters": ["database_id", "Notion-Version"]
+    },
+    {
+      "id": "PATCH /v1/databases/{database_id}",
+      "methodName": "updateDatabase",
+      "description": "Update title, description, icon, cover, is_inline, or trash state",
+      "testableStatusCodes": [200, 400, 401, 403, 404],
+      "parameters": [
+        "database_id",
+        "Notion-Version",
+        "parent",
+        "title",
+        "description",
+        "is_inline",
+        "icon",
+        "cover",
+        "in_trash",
+        "archived"
+      ]
+    },
+    {
+      "id": "POST /v1/data_sources/{data_source_id}/query",
+      "methodName": "queryDatabase",
+      "description": "Query database rows via its primary data source (replaces legacy /v1/databases/:id/query)",
+      "testableStatusCodes": [200, 400, 401, 403, 404],
+      "parameters": [
+        "database_id",
+        "Notion-Version",
+        "filter",
+        "sorts",
+        "start_cursor",
+        "page_size",
+        "filter_properties"
+      ]
+    },
+    {
+      "id": "POST /v1/search",
+      "methodName": "search",
+      "description": "Search workspace pages and data sources by title and object filter",
+      "testableStatusCodes": [200, 400, 401, 403],
+      "parameters": ["Notion-Version", "query", "sort", "filter", "start_cursor", "page_size"]
+    }
+  ]
+}
