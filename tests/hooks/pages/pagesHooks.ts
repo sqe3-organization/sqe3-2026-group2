@@ -4,15 +4,16 @@ import { RequestManager, TimedAxiosResponse } from '../../../core/api/RequestMan
 import { assertCommonHeadersAndSla } from '../../../core/utils/assertions';
 import { DataFactory } from '../../../core/utils/dataFactory';
 import { Logger } from '../../../core/utils/logger';
-import { SchemaValidator } from '../../../core/utils/schemaValidator';
+import { SchemaValidator } from '../../../core/api/SchemaValidator';
 import { PagesAPI, PageRequestOptions } from '../../../main/api/endpoints/pagesAPI';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { DataSourcesAPI } from '../../../main/api/endpoints/dataSourcesAPI';
 import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
-import {
-  PageObjectSchema,
-  PropertyItemSchema,
-} from '../../../main/api/resources/schemas/pagesSchemas';
+import pageGetSchema from '../../../main/api/resources/schemas/pages/pages_get_schema.json';
+import pagePostSchema from '../../../main/api/resources/schemas/pages/pages_post_schema.json';
+import pagePatchSchema from '../../../main/api/resources/schemas/pages/pages_patch_schema.json';
+import pageErrorSchema from '../../../main/api/resources/schemas/pages/pages_negative_schema.json';
+import pagePropertySchema from '../../../main/api/resources/schemas/pages/pages_property_schema.json';
 import {
   CaseContext,
   PageResponse,
@@ -693,12 +694,24 @@ export function val(p: NotionJson): NotionJson {
 // Shared checks (Layers 2, 3 and 4)
 // ---------------------------------------------------------------------------
 
-export function expectPageSchema(body: unknown) {
-  SchemaValidator.assertValid(PageObjectSchema, body);
+// JSON Schema contracts (Ajv) stored in main/api/resources/schemas/pages/
+//  - get   -> GET /v1/pages/{id} and POST /v1/pages/{id}/move (same page object, can be in the trash)
+//  - post  -> POST /v1/pages (a new page is never in the trash)
+//  - patch -> PATCH /v1/pages/{id} (update, trash and restore)
+export type PageSchemaOperation = 'get' | 'post' | 'patch';
+const PAGE_SCHEMAS = { get: pageGetSchema, post: pagePostSchema, patch: pagePatchSchema };
+
+export function expectPageSchema(body: unknown, operation: PageSchemaOperation = 'get') {
+  SchemaValidator.assertValid(PAGE_SCHEMAS[operation], body);
 }
 
 export function expectPropertyItemSchema(body: unknown) {
-  SchemaValidator.assertValid(PropertyItemSchema, body);
+  SchemaValidator.assertValid(pagePropertySchema, body);
+}
+
+/** Error object of every Pages endpoint. Also checks that `code` matches the HTTP `status`. */
+export function expectErrorSchema(body: unknown) {
+  SchemaValidator.assertValid(pageErrorSchema, body);
 }
 
 export function commonChecks(res: PageResponse, maxMs = PAGES_SLA_MS) {
@@ -728,6 +741,7 @@ export async function authFails(method: string, path: string, body?: unknown) {
       expect(r.code, 'status').to.eql(401);
       expect(r.json.object).to.eql('error');
       expect(r.json.code).to.eql('unauthorized');
+      expectErrorSchema(r.json);
     });
   }
   const h = hdr();
@@ -737,6 +751,7 @@ export async function authFails(method: string, path: string, body?: unknown) {
     expect(b.code, 'status').to.eql(401);
     expect(b.json.object).to.eql('error');
     expect(b.json.code).to.eql('unauthorized');
+    expectErrorSchema(b.json);
   });
 }
 
@@ -769,6 +784,7 @@ export function chk(r: SendResult, code: number, ec: string | null, label: strin
     if (ec) {
       expect(r.json.object).to.eql('error');
       expect(r.json.code).to.eql(ec);
+      expectErrorSchema(r.json);
     }
   });
 }
