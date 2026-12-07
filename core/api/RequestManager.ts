@@ -55,6 +55,27 @@ export class RequestManager {
     });
   }
 
+  /**
+   * Client for multipart/form-data uploads.
+   * Unlike getDefaultClient(), this client does NOT set a fixed Content-Type,
+   * so axios can detect FormData bodies and add the boundary Notion requires.
+   * Additive: existing callers of getDefaultClient() are unaffected.
+   */
+  public getMultipartClient(): AxiosInstance {
+    const cacheKey = '__multipart__';
+    if (this.clientCache.has(cacheKey)) {
+      return this.clientCache.get(cacheKey)!;
+    }
+    const client = this.createClient({
+      authType: 'bearer',
+      bearerToken: this.env.token,
+    });
+    // Remove the fixed Content-Type added by createClient()
+    delete (client.defaults.headers.common as Record<string, unknown>)['Content-Type'];
+    this.clientCache.set(cacheKey, client);
+    return client;
+  }
+
   // Builds the Axios instance with timing and logging interceptors.
   private createClient(options: CustomClientOptions): AxiosInstance {
     const headers: Record<string, string> = {

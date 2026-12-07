@@ -73,6 +73,7 @@ export default defineConfig({
         'core/utils/envConfig.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
         'core/utils/logger.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
         'core/utils/dataFactory.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+        'core/utils/schemaValidator.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
       },
     },
 

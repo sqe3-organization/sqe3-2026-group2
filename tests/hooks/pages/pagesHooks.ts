@@ -291,7 +291,7 @@ export async function mkDb(p: string, props: NotionJson, name?: string) {
 }
 
 export const updateDs = (ds: string, body: unknown) =>
-  withRetry(() => dataSourcesAPI.updateDataSource(ds, body));
+  withRetry(() => dataSourcesAPI.updateDataSource(ds, body as Record<string, unknown>));
 
 export const basicProps = (): Record<string, NotionJson> => ({
   Name: { title: {} },
