@@ -78,7 +78,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           check('Count should be 99', () => {
             expect(j.properties.Count.number).to.eql(99);
@@ -144,7 +144,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           check('Name', () => {
             expect(val(j.properties.Name)).to.eql('renamed');
@@ -218,7 +218,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           const s = JSON.parse(cv.get('snap'));
           Object.keys(s).forEach((k: NotionJson) =>
@@ -282,7 +282,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           check('Count should be updated', () => {
             expect(j.properties.Count.number).to.eql(99);
@@ -381,7 +381,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           check('in_trash should be false', () => {
             expect(j.in_trash).to.eql(false);
@@ -461,7 +461,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'patch');
           });
           const x = JSON.parse(cv.get('extra'));
           check('The task should relate only to the second project', () => {

@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sqe3-group2/schemas/pages/pages_negative_schema.json",
+  "title": "Pages - Error object (4xx / 5xx)",
+  "description": "Error response of every Pages endpoint (Notion-Version 2025-09-03). Based on publicApiCommonErrorResponse and error_api_4xx of the Notion API reference. The code must match the HTTP status.",
+  "type": "object",
+  "required": [
+    "object",
+    "status",
+    "code",
+    "message"
+  ],
+  "properties": {
+    "object": {
+      "const": "error"
+    },
+    "status": {
+      "enum": [
+        400,
+        401,
+        403,
+        404,
+        409,
+        429,
+        500,
+        502,
+        503,
+        504
+      ]
+    },
+    "code": {
+      "enum": [
+        "bad_gateway",
+        "conflict_error",
+        "database_connection_unavailable",
+        "directory_not_found",
+        "gateway_timeout",
+        "internal_server_error",
+        "invalid_json",
+        "invalid_request",
+        "invalid_request_url",
+        "missing_version",
+        "object_not_found",
+        "rate_limited",
+        "restricted_resource",
+        "service_unavailable",
+        "unauthorized",
+        "validation_error"
+      ]
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "additional_data": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 400
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "invalid_json",
+              "invalid_request_url",
+              "invalid_request",
+              "validation_error",
+              "missing_version"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 401
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "unauthorized"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 403
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "restricted_resource"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 404
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "object_not_found",
+              "directory_not_found"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 409
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "conflict_error"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 429
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "rate_limited"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "internal_server_error"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 502
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "bad_gateway"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 503
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "service_unavailable",
+              "database_connection_unavailable"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": 504
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "enum": [
+              "gateway_timeout"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
