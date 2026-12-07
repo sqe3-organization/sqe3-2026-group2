@@ -864,12 +864,6 @@ The Pages module is ready for file-level parallelism because its data is isolate
 - **Order inside the E2E file.** The flows keep their order inside the file and the flow guard of Activity 3 skips the rest of a flow when a step fails.
 - Added `test:pages:parallel` and `test:regression:parallel` to `package.json`.
 
-**References**
-
-- Vitest `fileParallelism` and `maxWorkers`. https://vitest.dev/config/fileparallelism
-- Vitest parallelism guide. https://vitest.dev/guide/parallelism
-- Notion request limits. https://developers.notion.com/reference/request-limits
-
 #### Karen Ivonne Cruz Alvarez - Blocks
 
 **Why parallelism is not recommended as-is for the Blocks module** *(argument to be confirmed or corrected by the live runs)*: the suites are already isolated at container level, which is the hard part; what is missing is the infrastructure above (shared limiter and 429 retry). Until then the correct configuration is the current one, and the expected gain from 2 workers is small because the total work is bounded by ~3 req/s, not by CPU: parallel files only help while the throttle sleeps (350 ms per request), so wall-clock time could drop at most to the quota floor.
