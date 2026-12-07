@@ -92,7 +92,7 @@ describe(
             expect(jsonData.in_trash).toBe(false);
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(jsonData);
+            expectPageSchema(jsonData, 'post');
           });
           cv.set('pageId', jsonData?.id);
           track(jsonData?.id);
@@ -170,7 +170,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           check('Parent type should be data_source_id', () => {
             expect(j.parent.type).to.eql('data_source_id');
@@ -251,7 +251,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           const bs = await children(j.id);
           check('[Data integrity] Blocks should keep the order and types', () => {
@@ -320,7 +320,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           const E = JSON.parse(cv.get('expected'));
           Object.keys(E).forEach((k: NotionJson) =>
@@ -830,7 +830,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           {
             const actual = (await children(j.id)).length;
@@ -903,7 +903,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           const bs = await children(j.id);
           check('[Data integrity] 2000 characters stored without truncation', () => {
@@ -983,7 +983,7 @@ describe(
             expect(j.last_edited_by.object).to.eql('user');
           });
           check('Response schema should be valid', () => {
-            expectPageSchema(j);
+            expectPageSchema(j, 'post');
           });
           check('The script tag should be stored as literal text', () => {
             expect(val(j.properties.title)).to.eql('<script>alert(1)</script>');

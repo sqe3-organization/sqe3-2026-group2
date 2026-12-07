@@ -13,6 +13,13 @@ import {
   NotionErrorSchema,
   UUIDv4Regex,
 } from '../../../main/api/resources/schemas/databasesSchemas';
+import {
+  DocumentedDatabaseErrorStatus,
+  notionDatabaseErrorSchemaFor,
+  StrictDatabaseObjectSchema,
+  StrictDatabaseQueryListSchema,
+  StrictSearchListSchema,
+} from '../../../main/api/resources/schemas/databasesStrictSchemas';
 
 export const DATABASES_THROTTLE_MS = 350;
 export const DATABASES_SLA_MS = 10_000;
@@ -62,9 +69,12 @@ export interface ExpectedDatabaseIntegrity {
   id?: string;
   parentPageId?: string;
   title?: string;
+  description?: string;
   archived?: boolean;
   inTrash?: boolean;
   isInline?: boolean;
+  iconEmoji?: string;
+  coverUrl?: string;
 }
 
 /**
@@ -202,6 +212,41 @@ export async function createTestDatabase(parentPageId: string): Promise<string> 
 }
 
 /**
+ * Removes a database ID from cleanup tracking once a test has already trashed it.
+ */
+export function untrackDatabaseId(databaseId: string): void {
+  const idx = createdDatabaseIds.indexOf(databaseId);
+  if (idx !== -1) {
+    createdDatabaseIds.splice(idx, 1);
+  }
+}
+
+/**
+ * Resolves an optional capability-restricted Notion token for 403 E2E scenarios.
+ */
+export function resolveRestrictedNotionToken(
+  preferredEnvKeys: string[] = [
+    'NOTION_TOKEN_READ_ONLY',
+    'NOTION_TOKEN_INSERT_ONLY',
+    'RESTRICTED_TOKEN',
+  ]
+): string | undefined {
+  for (const key of preferredEnvKeys) {
+    const val = (process.env[key] ?? '').trim();
+    if (
+      val &&
+      !val.startsWith('ntn_YOUR_') &&
+      !val.includes('YOUR_') &&
+      !val.includes('your_') &&
+      !val.includes('tu_')
+    ) {
+      return val;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Archives all databases tracked during the suite to clean up the Notion workspace.
  */
 export async function archiveCreatedDatabases(): Promise<void> {
@@ -262,6 +307,124 @@ export function assertDatabaseErrorContract(
 
   if (expectedCode) {
     expect(errorBody.code).toBe(expectedCode);
+  }
+}
+
+/**
+ * Verifies Notion error envelope against strict per-status documented error codes.
+ */
+export function assertStrictDatabaseErrorContract(
+  response: TimedAxiosResponse,
+  expectedStatus: DocumentedDatabaseErrorStatus,
+  expectedCode?: string
+): void {
+  expect(response.status).toBe(expectedStatus);
+  assertDatabaseCommonHeadersAndSla(response);
+
+  const errorSchema = notionDatabaseErrorSchemaFor(expectedStatus);
+  const errorBody = SchemaValidator.assertValid(errorSchema, response.data);
+  if (expectedCode) {
+    expect(errorBody.code).toBe(expectedCode);
+  }
+}
+
+/**
+ * Soft-assertion contract validator for Notion Database objects.
+ * Preconditions (like HTTP status) should remain hard; independent fields are reported together.
+ */
+export function assertDatabaseContractSoft(
+  rawData: unknown,
+  expected: ExpectedDatabaseIntegrity
+): void {
+  SchemaValidator.assertValidSoft(StrictDatabaseObjectSchema, rawData, 'DatabaseObject');
+  if (typeof rawData !== 'object' || rawData === null) {
+    return;
+  }
+
+  const db = rawData as Record<string, unknown>;
+  expect.soft(db.object, 'DatabaseObject.object').toBe('database');
+
+  if (expected.id !== undefined && typeof db.id === 'string') {
+    expect.soft(normalizeUuid(db.id), 'DatabaseObject.id').toBe(normalizeUuid(expected.id));
+  }
+  if (expected.parentPageId !== undefined) {
+    const parent = db.parent as Record<string, unknown> | undefined;
+    expect.soft(parent?.type, 'DatabaseObject.parent.type').toBe('page_id');
+    if (typeof parent?.page_id === 'string') {
+      expect
+        .soft(normalizeUuid(parent.page_id), 'DatabaseObject.parent.page_id')
+        .toBe(normalizeUuid(expected.parentPageId));
+    }
+  }
+  if (expected.title !== undefined) {
+    expect.soft(extractRichTextPlain(db.title), 'DatabaseObject.title').toBe(expected.title);
+  }
+  if (expected.description !== undefined) {
+    expect
+      .soft(extractRichTextPlain(db.description), 'DatabaseObject.description')
+      .toBe(expected.description);
+  }
+  if (expected.archived !== undefined) {
+    expect.soft(db.archived, 'DatabaseObject.archived').toBe(expected.archived);
+  }
+  if (expected.inTrash !== undefined) {
+    expect.soft(db.in_trash, 'DatabaseObject.in_trash').toBe(expected.inTrash);
+  }
+  if (expected.isInline !== undefined) {
+    expect.soft(db.is_inline, 'DatabaseObject.is_inline').toBe(expected.isInline);
+  }
+  if (expected.iconEmoji !== undefined) {
+    expect.soft(db.icon, 'DatabaseObject.icon').toMatchObject({
+      type: 'emoji',
+      emoji: expected.iconEmoji,
+    });
+  }
+  if (expected.coverUrl !== undefined) {
+    expect.soft(db.cover, 'DatabaseObject.cover').toMatchObject({
+      type: 'external',
+      external: { url: expected.coverUrl },
+    });
+  }
+  expect.soft(Array.isArray(db.data_sources), 'DatabaseObject.data_sources').toBe(true);
+}
+
+/**
+ * Soft-assertion contract validator for data_sources/:id/query paginated responses.
+ */
+export function assertDatabaseQueryListContractSoft(
+  rawData: unknown,
+  expectedCount?: number
+): void {
+  SchemaValidator.assertValidSoft(StrictDatabaseQueryListSchema, rawData, 'DatabaseQueryList');
+  if (typeof rawData !== 'object' || rawData === null) {
+    return;
+  }
+  const list = rawData as Record<string, unknown>;
+  expect.soft(list.object, 'DatabaseQueryList.object').toBe('list');
+  expect.soft(typeof list.has_more, 'DatabaseQueryList.has_more').toBe('boolean');
+  if (expectedCount !== undefined && Array.isArray(list.results)) {
+    expect.soft(list.results, 'DatabaseQueryList.results.length').toHaveLength(expectedCount);
+  }
+}
+
+/**
+ * Soft-assertion contract validator for POST /search paginated responses.
+ */
+export function assertSearchListContractSoft(
+  rawData: unknown,
+  expectedResultObject?: 'page' | 'data_source' | 'database'
+): void {
+  SchemaValidator.assertValidSoft(StrictSearchListSchema, rawData, 'SearchList');
+  if (typeof rawData !== 'object' || rawData === null) {
+    return;
+  }
+  const list = rawData as Record<string, unknown>;
+  expect.soft(list.object, 'SearchList.object').toBe('list');
+  if (expectedResultObject && Array.isArray(list.results)) {
+    for (let i = 0; i < list.results.length; i += 1) {
+      const item = list.results[i] as Record<string, unknown>;
+      expect.soft(item.object, `SearchList.results[${i}].object`).toBe(expectedResultObject);
+    }
   }
 }
 

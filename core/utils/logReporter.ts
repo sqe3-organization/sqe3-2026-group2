@@ -555,9 +555,9 @@ export class LogReporter {
     fs.writeFileSync(jsonOutputPath, JSON.stringify(artifact, null, 2), 'utf-8');
     fs.writeFileSync(htmlOutputPath, buildHtmlDashboard(artifact), 'utf-8');
 
-    console.log(`[LogReporter] Parsed ${entries.length} entries from ${resolvedLogFile}`);
-    console.log(`[LogReporter] JSON report written to ${jsonOutputPath}`);
-    console.log(`[LogReporter] HTML report written to ${htmlOutputPath}`);
+    Logger.info(`[LogReporter] Parsed ${entries.length} entries from ${resolvedLogFile}`);
+    Logger.info(`[LogReporter] JSON report written to ${jsonOutputPath}`);
+    Logger.info(`[LogReporter] HTML report written to ${htmlOutputPath}`);
   }
 }
 
@@ -565,7 +565,7 @@ export class LogReporter {
 if (typeof require !== 'undefined' && require.main === module) {
   const [, , cliLogPath, cliOutputDir] = process.argv;
   LogReporter.generate(cliLogPath, cliOutputDir).catch((error) => {
-    console.error('[LogReporter] Failed to generate log report:', error);
+    Logger.error('[LogReporter] Failed to generate log report:', error);
     process.exitCode = 1;
   });
 }
