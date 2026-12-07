@@ -11,6 +11,7 @@ import {
   UserObject,
   UserObjectSchema,
   PaginatedUsersListSchema,
+  UUIDv4Regex,
 } from '../../../main/api/resources/schemas/usersSchemas';
 
 const PLACEHOLDER_ENV_PATTERN = /(YOUR_|sample_|placeholder)/i;
@@ -303,4 +304,89 @@ export function assertNotionErrorContract(
     `Expected Notion error code "${expectedCode}", received ${formatResponseDiagnostics(response)}`
   ).toBe(expectedCode);
   expect(validated.message.length).toBeGreaterThan(0);
+}
+
+export interface ExpectedUserContract {
+  id?: string;
+  type?: 'person' | 'bot';
+  name?: string | null;
+}
+
+/**
+ * Validates multiple independent fields of a Notion User object in a single pass using
+ * native Vitest `expect.soft()` combined with Zod `UserObjectSchema` issue reporting.
+ * Keep HTTP status (`expect(res.status).toBe(200)`) and chained preconditions as hard `expect()`.
+ */
+export function assertUserContractSoft(user: unknown, expected: ExpectedUserContract = {}): void {
+  const parsed = UserObjectSchema.safeParse(user);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const pathLabel = issue.path.length > 0 ? issue.path.join('.') : '(root)';
+      expect
+        .soft(false, `UserObjectSchema violation at "${pathLabel}": ${issue.message}`)
+        .toBe(true);
+    }
+  }
+
+  const candidate = (user && typeof user === 'object' ? user : {}) as Partial<UserObject>;
+
+  expect.soft(candidate.object, 'User.object must equal "user"').toBe('user');
+  expect.soft(candidate.id, 'User.id must match canonical 36-char UUIDv4').toMatch(UUIDv4Regex);
+
+  if (expected.id !== undefined) {
+    expect.soft(candidate.id, 'User.id must match expected UUID').toBe(expected.id);
+  }
+
+  if (expected.type !== undefined) {
+    expect.soft(candidate.type, `User.type must equal "${expected.type}"`).toBe(expected.type);
+  } else {
+    expect
+      .soft(['person', 'bot'], 'User.type must be either "person" or "bot"')
+      .toContain(candidate.type);
+  }
+
+  if (expected.name !== undefined) {
+    expect.soft(candidate.name ?? null, 'User.name must match expected name').toBe(expected.name);
+  } else {
+    expect
+      .soft(
+        candidate.name === null ||
+          candidate.name === undefined ||
+          typeof candidate.name === 'string',
+        'User.name must be string, null, or undefined'
+      )
+      .toBe(true);
+  }
+
+  expect
+    .soft(
+      candidate.avatar_url === null ||
+        candidate.avatar_url === undefined ||
+        /^https?:\/\/.+/i.test(candidate.avatar_url),
+      'User.avatar_url must be null, undefined, or a valid HTTP(S) URI'
+    )
+    .toBe(true);
+
+  const effectiveType = expected.type ?? candidate.type;
+  if (effectiveType === 'person') {
+    expect
+      .soft(
+        candidate.person !== undefined && typeof candidate.person === 'object',
+        'Person user must expose a "person" payload object'
+      )
+      .toBe(true);
+    expect
+      .soft(candidate.bot, 'Person user must not expose a "bot" payload object')
+      .toBeUndefined();
+  } else if (effectiveType === 'bot') {
+    expect
+      .soft(
+        candidate.bot !== undefined && typeof candidate.bot === 'object',
+        'Bot user must expose a "bot" payload object'
+      )
+      .toBe(true);
+    expect
+      .soft(candidate.person, 'Bot user must not expose a "person" payload object')
+      .toBeUndefined();
+  }
 }
