@@ -16,8 +16,10 @@ import {
   recordUsersTelemetry,
   cleanupUsersContext,
   getRestrictedIntegrationToken,
+  assertCommonHeadersAndSla,
   assertSchemaSuccessContract,
   assertNotionErrorContract,
+  assertUserContractSoft,
 } from '../../hooks/users/usersHooks';
 
 describe('Users Module — GET /v1/users/{user_id} (Retrieve a Specific User)', () => {
@@ -160,5 +162,44 @@ describe('Users Module — GET /v1/users/{user_id} (Retrieve a Specific User)', 
 
       assertNotionErrorContract(deniedRes, 401, 'unauthorized');
     });
+  });
+
+  describe('[Contract] Soft-Assertion Multi-Field Contract Scenarios', () => {
+    it(
+      'TC_USERS_GET_016 - [Contract] Validate multi-field User object contract via soft assertions on workspace and bot profiles (200 OK) [Regression] [P2]',
+      { tags: ['users', 'contract', 'p2'] },
+      async () => {
+        // Hard preconditions: target and bot UUIDs must be seeded before asserting contract fields
+        expect(context.targetUserId, 'Seeded targetUserId precondition').toMatch(UUIDv4Regex);
+        expect(context.botUserId, 'Seeded botUserId precondition').toMatch(UUIDv4Regex);
+
+        const targetRes = await usersApi.getUser(context.targetUserId);
+        context.lastResponse = targetRes;
+
+        // Hard status & transport preconditions
+        expect(targetRes.status).toBe(200);
+        assertCommonHeadersAndSla(targetRes);
+
+        // Soft multi-field contract validation (reports all mismatches in a single pass)
+        assertUserContractSoft(targetRes.data, {
+          id: context.targetUserId,
+          type: context.targetUserType || undefined,
+          name: context.targetUserName,
+        });
+
+        await throttleUsersRequest();
+
+        const botRes = await usersApi.getUser(context.botUserId);
+        context.lastResponse = botRes;
+
+        expect(botRes.status).toBe(200);
+        assertCommonHeadersAndSla(botRes);
+
+        assertUserContractSoft(botRes.data, {
+          id: context.botUserId,
+          type: 'bot',
+        });
+      }
+    );
   });
 });
