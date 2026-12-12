@@ -80,20 +80,49 @@ _TODO, describe the Postman Performance (Collection Runner) setup, environment, 
 
 | Load Profile | Virtual Users | Duration | Ramp-up | Requests Sent | Avg (ms) | P90 (ms) | P95 (ms) | Max (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Fixed (low) | | | | | | | | | | |
-| Ramp-up (medium) | | | | | | | | | | |
-| Spike (high) | | | | | | | | | | |
-| Peak | | | | | | | | | | |
+| Fixed (low) | 3 | 1 min | - | 24 | 498 | 897 | 1,016 | 1,070 | 4.17 % | 0.36 |
+| Ramp-up (medium) | 3 | 2 min | 30 s | 47 | 454 | 551 | 889 | 977 | 6.38 % | 0.37 |
+| Spike (high) | 5 | 1 min | - | 22 | 384 | 458 | 479 | 574 | 4.55 % | 0.33 |
+| Peak | 3 | 2 min | - | 45 | 451 | 713 | 921 | 1,039 | 0.00 % | 0.36 |
 
-Endpoints included in the collection
+> All values are taken directly from the summary of each Postman performance report (P90 and P95 included). Max is the highest value of the Max column in "Performance details for total duration".
 
-- `METHOD /v1/...`
+Endpoints included in the collection (one happy path test case per endpoint of the `Notion API - Pages` collection)
+
+- `POST /v1/pages` (TC_PAGES_001, create a page under a parent page)
+- `GET /v1/pages/{page_id}` (TC_PAGES_GET_001, retrieve a page by its ID)
+- `GET /v1/pages/{page_id}/properties/{property_id}` (TC_PAGES_PROP_001, retrieve simple property types)
+- `POST /v1/pages/{page_id}/move` (TC_PAGES_MOVE_001, move a page under another page)
+- `PATCH /v1/pages/{page_id}` (TC_PAGES_PATCH_001, update one property; TC_PAGES_PATCH_002 in the Peak run)
+
+Each test case runs its own Setup in the pre-request script (parent page, data source or row created with `pm.sendRequest`) and its own Teardown in the test script (the created pages are moved to the trash).
 
 Observations
 
-- _TODO_
+- **Stable response time.** Avg stays between **384 and 498 ms** in every profile and does not grow with the number of virtual users. The highest single responses are `PATCH /v1/pages/{id}` (**1,070 ms**, Fixed) and `POST /v1/pages/{id}/move` (**1,039 ms**, Peak).
+- **Every error is a `429 Too Many Requests`.** 1/24 in Fixed (`GET property`), 3/47 in Ramp-up (1 `POST /v1/pages`, 2 `GET page`), 1/22 in Spike (`GET page`) and 0/45 in Peak. No 4xx from test data and no 5xx.
+- **Low measured throughput, real load is higher.** Postman reports only **~0.36 req/s** because it counts the 5 main requests, but each one also sends its preconditions and cleanup with `pm.sendRequest` (more than 20 extra calls per iteration, TC_PAGES_PROP_001 alone creates two databases and a row). Those calls are not in the report but they consume the same Notion budget of about 3 requests per second, which is why 429 appears with a measured throughput far below 3 req/s.
+- **429 appears at the end of the run, not at the peak.** First 429 at ~**42 s** (Fixed), ~**110 s** (Ramp-up) and ~**58 s** (Spike). In the Spike the 5 VU peak finished without errors and the 429 arrived when only 1 VU was left, so the limiter works over a time window and not over the instantaneous load (same behaviour seen in the Data Sources module).
+- **Peak without errors.** The two minutes with a short plateau of 3 VU stayed under the limit (0 %), so the burst tolerance of Notion absorbs short plateaus.
+- **Conclusion.** The Pages endpoints answer in **~400–500 ms** under 1 to 5 VU. The limit of the run is the Notion rate limit, not endpoint degradation, and for heavier runs the setup calls should be moved out of the measured requests (or the virtual users reduced) to stay under ~3 req/s.
 
-![Load test - kevin](caps/kevin/load_test_01.png)
+Load test results (screenshots)
+
+Fixed (low)
+
+![Load test Fixed - kevin](caps/kevin_uruchi/load_test_01.png)
+
+Ramp-up (medium)
+
+![Load test Ramp-up - kevin](caps/kevin_uruchi/load_test_02.png)
+
+Spike (high)
+
+![Load test Spike - kevin](caps/kevin_uruchi/load_test_03.png)
+
+Peak
+
+![Load test Peak - kevin](caps/kevin_uruchi/load_test_04.png)
 
 
 #### Karen Ivonne Cruz Alvarez - Blocks
@@ -255,11 +284,21 @@ _TODO_
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| | | | |
+| `GET /v1/pages/{id}/properties/{property_id}` (TC_PAGES_PROP_001) | Fixed, 3 VU, ~42 s (1/24 requests) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
+| `POST /v1/pages` (TC_PAGES_001) and `GET /v1/pages/{id}` (TC_PAGES_GET_001) | Ramp-up, 3 VU, ~110 s (3/47 requests) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
+| `GET /v1/pages/{id}` (TC_PAGES_GET_001) | Spike, back to 1 VU after the 5 VU peak, ~58 s (1/22 requests) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
 
-_TODO_
+The 429 always came from the Notion per-connection limit (about 3 requests per second on average, with short bursts allowed). The measured throughput was only ~0.36 req/s, but every main request also sent its setup and cleanup calls, so the real traffic to Notion was several times higher and the budget ran out near the end of each run.
 
-![429 evidence - kevin](caps/kevin/429_01.png)
+In the automation framework the same error is handled instead of reported. `send` in `tests/hooks/pages/pagesHooks.ts` detects `429`, reads the `Retry-After` header, waits that number of seconds and retries up to 6 times (`[PagesHooks] 429 rate_limited, retrying in Xs`), so a rate limit never makes a functional test fail.
+
+Fixed (1 × 429 in TC_PAGES_PROP_001)
+
+![429 evidence Fixed - kevin](caps/kevin_uruchi/429_01.png)
+
+Ramp-up (3 × 429 in TC_PAGES_001 and TC_PAGES_GET_001)
+
+![429 evidence Ramp-up - kevin](caps/kevin_uruchi/429_02.png)
 
 
 #### Karen Ivonne Cruz Alvarez - Blocks
