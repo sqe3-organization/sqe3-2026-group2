@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { CASE_TIMEOUT_MS, MAX_RICH_TEXT_LENGTH } from '../../hooks/comments/commentsConstants';
 import {
   assertNotionErrorFromSendResult,
@@ -30,6 +30,7 @@ describe('Comments · create', { tags: ['comments', 'p2'], timeout: CASE_TIMEOUT
       startCase('CMT-CREATE-001');
       const body = await createComment(parentPageId, 'Hello from the Comments suite');
 
+      // HARD Assertion: Validar la estructura básica y precondiciones
       check('response is a comment object', () => {
         expectCommentSchema(body);
       });
@@ -40,13 +41,20 @@ describe('Comments · create', { tags: ['comments', 'p2'], timeout: CASE_TIMEOUT
           throw new Error('root comment should expose a discussion_id');
         }
       });
-      check('rich_text content round-trips', () => {
+
+      // SOFT Assertions: Demostración de validación de múltiples campos
+      check('soft assertions for multiple fields', () => {
+        expect.soft(body.object, 'Object type should be comment').toBe('comment');
+        // Notion no devuelve parent_id en comentarios raíz, así que validamos discussion_id
+        expect.soft(body.discussion_id, 'Discussion ID should exist').toBeDefined();
+        expect.soft(body.id, 'ID should exist').toBeDefined();
+
         const text = (body.rich_text ?? [])
           .map((t: { plain_text?: string }) => t.plain_text ?? '')
           .join('');
-        if (text !== 'Hello from the Comments suite')
-          throw new Error(`unexpected rich_text content: ${text}`);
+        expect.soft(text, 'Rich text should match exactly').toBe('Hello from the Comments suite');
       });
+
       check('comment id is stored in context', () => {
         if (!cv.get('commentId')) throw new Error('commentId was not recorded');
       });
