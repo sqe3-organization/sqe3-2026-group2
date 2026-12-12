@@ -1,5 +1,6 @@
 // core/api/__tests__/SchemaValidator.test.ts
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { ErrorObject } from 'ajv';
 import { SchemaValidator } from '../SchemaValidator';
 import { Logger } from '../../utils/logger';
 import pageGetSchema from '../../../main/api/resources/schemas/pages/pages_get_schema.json';
@@ -7,6 +8,7 @@ import pagePostSchema from '../../../main/api/resources/schemas/pages/pages_post
 import pagePatchSchema from '../../../main/api/resources/schemas/pages/pages_patch_schema.json';
 import pageErrorSchema from '../../../main/api/resources/schemas/pages/pages_negative_schema.json';
 import propertySchema from '../../../main/api/resources/schemas/pages/pages_property_schema.json';
+import { NotionErrorSchema } from '../../../core/utils/assertions';
 
 // Responses shaped like the real Notion API (Notion-Version 2025-09-03). No network is used.
 const USER = { object: 'user', id: '5389a034-eb5c-47b5-8a9e-f79c99ef166c' };
@@ -257,11 +259,295 @@ describe('SchemaValidator (Ajv, JSON Schema 2020-12)', () => {
     it('compiles each schema only once', () => {
       expect(SchemaValidator.compile(pageGetSchema)).toBe(SchemaValidator.compile(pageGetSchema));
     });
+  });
 
-    it('also works with an inline schema without $id', () => {
+  // <standalone-start>
+  // The tests below use small inline schemas (no JSON files), so every branch of
+  // SchemaValidator.ts is exercised on its own.
+  describe('Standalone · compile and cache', () => {
+    it('returns the same validator for the same schema object (cache hit)', () => {
       const schema = { type: 'object', required: ['a'], properties: { a: { type: 'string' } } };
-      expect(SchemaValidator.validate(schema, { a: 'x' }).valid).toBe(true);
-      expect(SchemaValidator.validate(schema, { a: 1 }).errors).toEqual(['/a must be string']);
+      expect(SchemaValidator.compile(schema)).toBe(SchemaValidator.compile(schema));
+    });
+
+    it('reuses the registered validator when another object has the same $id', () => {
+      const base = {
+        $id: 'urn:qa:schema-validator:shared-id',
+        type: 'object',
+        required: ['a'],
+        properties: { a: { type: 'string' } },
+      };
+      const first = SchemaValidator.compile(base);
+      // A different object (cache miss) with the same $id must resolve through ajv.getSchema.
+      const second = SchemaValidator.compile({ ...base });
+      expect(second).toBe(first);
+    });
+
+    it('compiles boolean schemas: true accepts anything, false rejects everything', () => {
+      expect(SchemaValidator.validate(true, { anything: true })).toEqual({
+        valid: true,
+        errors: [],
+      });
+      const res = SchemaValidator.validate(false, { anything: true });
+      expect(res.valid).toBe(false);
+      expect(res.errors.join('\n')).toContain('boolean schema is false');
+    });
+  });
+
+  describe('Standalone · validate', () => {
+    const schema = {
+      type: 'object',
+      required: ['a', 'b'],
+      properties: { a: { type: 'string' }, b: { type: 'number' } },
+    };
+
+    it('returns valid=true and no errors for a matching body', () => {
+      expect(SchemaValidator.validate(schema, { a: 'x', b: 1 })).toEqual({
+        valid: true,
+        errors: [],
+      });
+    });
+
+    it('returns every mismatch in one run (allErrors) with its JSON path', () => {
+      const res = SchemaValidator.validate(schema, { a: 1, b: 'x' });
+      expect(res.valid).toBe(false);
+      expect(res.errors).toEqual(['/a must be string', '/b must be number']);
+    });
+
+    it('uses "/" as the path of a root-level error', () => {
+      expect(SchemaValidator.validate(schema, {}).errors).toEqual([
+        "/ must have required property 'a'",
+        "/ must have required property 'b'",
+      ]);
+    });
+  });
+
+  describe('Standalone · registered formats', () => {
+    const formatSchema = (format: string) => ({ type: 'string', format });
+
+    it.each(['11111111-2222-4333-8444-555555555555', 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE'])(
+      'accepts the uuid %s',
+      (value) => {
+        expect(SchemaValidator.validate(formatSchema('uuid'), value).valid).toBe(true);
+      }
+    );
+
+    it.each(['not-a-uuid', '11111111222243338444555555555555'])('rejects the uuid %s', (value) => {
+      const res = SchemaValidator.validate(formatSchema('uuid'), value);
+      expect(res.valid).toBe(false);
+      expect(res.errors.join('\n')).toContain('must match format "uuid"');
+    });
+
+    it.each(['2026-12-06T22:10:00.000Z', '2026-12-06T22:10:00Z', '2026-12-06T22:10:00+01:00'])(
+      'accepts the date-time %s',
+      (value) => {
+        expect(SchemaValidator.validate(formatSchema('date-time'), value).valid).toBe(true);
+      }
+    );
+
+    it.each([
+      ['text that is not a date', 'yesterday'],
+      ['a date without time', '2026-12-06'],
+      ['a well-formed text with an impossible date', '2026-13-45T00:00:00Z'],
+    ])('rejects the date-time: %s', (_label, value) => {
+      const res = SchemaValidator.validate(formatSchema('date-time'), value);
+      expect(res.valid).toBe(false);
+      expect(res.errors.join('\n')).toContain('must match format "date-time"');
+    });
+
+    it.each(['https://example.com/a.png', 'mailto:qa@example.com'])(
+      'accepts the uri %s',
+      (value) => {
+        expect(SchemaValidator.validate(formatSchema('uri'), value).valid).toBe(true);
+      }
+    );
+
+    it('rejects a text that is not a uri (the URL parser throws)', () => {
+      const res = SchemaValidator.validate(formatSchema('uri'), 'not-a-valid-url');
+      expect(res.valid).toBe(false);
+      expect(res.errors.join('\n')).toContain('must match format "uri"');
+    });
+  });
+
+  describe('Standalone · formatErrors', () => {
+    it.each([[null], [undefined]])('returns an empty list when errors is %s', (value) => {
+      expect(SchemaValidator.formatErrors(value)).toEqual([]);
+    });
+
+    it('falls back to the keyword when Ajv gives no message', () => {
+      const errors = [
+        { instancePath: '/a', schemaPath: '#/x', keyword: 'custom', params: {} },
+      ] as ErrorObject[];
+      expect(SchemaValidator.formatErrors(errors)).toEqual(['/a custom']);
+    });
+
+    it('uses "/" when the error has no instance path', () => {
+      const errors = [
+        {
+          instancePath: '',
+          schemaPath: '#/x',
+          keyword: 'type',
+          params: {},
+          message: 'must be object',
+        },
+      ] as ErrorObject[];
+      expect(SchemaValidator.formatErrors(errors)).toEqual(['/ must be object']);
+    });
+
+    it('names the extra property for additionalProperties', () => {
+      const schema = {
+        type: 'object',
+        properties: { name: { type: 'string' } },
+        additionalProperties: false,
+      };
+      expect(SchemaValidator.validate(schema, { name: 'x', extra: 'y' }).errors).toEqual([
+        '/ must NOT have additional properties (extra)',
+      ]);
+    });
+
+    it('adds the allowed values for enum', () => {
+      const schema = { type: 'object', properties: { color: { enum: ['red', 'blue'] } } };
+      expect(SchemaValidator.validate(schema, { color: 'green' }).errors).toEqual([
+        '/color must be equal to one of the allowed values {"allowedValues":["red","blue"]}',
+      ]);
+    });
+
+    it('adds the expected value for const', () => {
+      const schema = { type: 'object', properties: { object: { const: 'page' } } };
+      expect(SchemaValidator.validate(schema, { object: 'block' }).errors).toEqual([
+        '/object must be equal to constant {"allowedValue":"page"}',
+      ]);
+    });
+
+    it('does not add extra text for any other keyword', () => {
+      const schema = { type: 'object', properties: { n: { type: 'number', minimum: 5 } } };
+      expect(SchemaValidator.validate(schema, { n: 1 }).errors).toEqual(['/n must be >= 5']);
+    });
+
+    it('hides the "if" error because the real error of then/else is already listed', () => {
+      const schema = {
+        type: 'object',
+        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+        then: { required: ['x'] },
+      };
+      expect(SchemaValidator.validate(schema, { kind: 'a' }).errors).toEqual([
+        "/ must have required property 'x'",
+      ]);
+    });
+  });
+
+  describe('Standalone · assertValid', () => {
+    const strings = { type: 'array', items: { type: 'string' } };
+    const messageOf = (fn: () => void): string => {
+      try {
+        fn();
+      } catch (e) {
+        return (e as Error).message;
+      }
+      throw new Error('expected the validation to throw');
+    };
+
+    beforeEach(() => {
+      vi.restoreAllMocks();
+      vi.spyOn(Logger, 'error').mockImplementation(() => undefined);
+    });
+
+    it('does not throw nor log for a valid body', () => {
+      expect(() => SchemaValidator.assertValid(strings, ['a', 'b'])).not.toThrow();
+      expect(Logger.error).not.toHaveBeenCalled();
+    });
+
+    it('names the schema by its title', () => {
+      const schema = { title: 'QA titled schema', type: 'string' };
+      expect(() => SchemaValidator.assertValid(schema, 1)).toThrow(
+        /Schema validation failed \(QA titled schema\), 1 error\(s\)\n {2}- \/ must be string/
+      );
+    });
+
+    it('names the schema by its $id when it has no title', () => {
+      const schema = { $id: 'urn:qa:schema-validator:only-id', type: 'string' };
+      expect(() => SchemaValidator.assertValid(schema, 1)).toThrow(
+        /\(urn:qa:schema-validator:only-id\)/
+      );
+    });
+
+    it('names the schema "anonymous schema" when it has neither title nor $id', () => {
+      expect(() => SchemaValidator.assertValid({ type: 'string' }, 1)).toThrow(
+        /\(anonymous schema\)/
+      );
+    });
+
+    it('names a boolean schema by its value', () => {
+      expect(() => SchemaValidator.assertValid(false, {})).toThrow(
+        /Schema validation failed \(false\)/
+      );
+    });
+
+    it('prefers the label over the schema name', () => {
+      const schema = { title: 'ignored title', type: 'string' };
+      expect(() => SchemaValidator.assertValid(schema, 1, 'TC_LABEL')).toThrow(/\(TC_LABEL\)/);
+    });
+
+    it('logs the failure once with the validator prefix', () => {
+      expect(() => SchemaValidator.assertValid(strings, [1])).toThrow();
+      expect(Logger.error).toHaveBeenCalledOnce();
+      expect(vi.mocked(Logger.error).mock.calls[0][0]).toContain(
+        '[SchemaValidator] Schema validation failed'
+      );
+    });
+
+    it('lists up to 10 errors and summarizes the rest', () => {
+      const message = messageOf(() =>
+        SchemaValidator.assertValid(
+          strings,
+          Array.from({ length: 12 }, (_, i) => i)
+        )
+      );
+      expect(message).toContain('12 error(s)');
+      expect(message.match(/\n {2}- \//g)).toHaveLength(10);
+      expect(message).toContain('\n  ... 2 more');
+    });
+
+    it('does not add the "more" line when there are exactly 10 errors', () => {
+      const message = messageOf(() =>
+        SchemaValidator.assertValid(
+          strings,
+          Array.from({ length: 10 }, (_, i) => i)
+        )
+      );
+      expect(message).toContain('10 error(s)');
+      expect(message).not.toContain('more');
+    });
+  });
+  // <standalone-end>
+
+  describe('SchemaValidator · Error Schemas (Zod native)', () => {
+    it('rejects an invalid Notion error payload (status as string)', () => {
+      const badError = {
+        object: 'error',
+        status: '400', // Intentional error
+        code: 'validation_error',
+        message: 'Missing field',
+      } as unknown;
+
+      const result = NotionErrorSchema.safeParse(badError);
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues[0].path).toContain('status');
+      }
+    });
+
+    it('accepts a valid Notion error payload', () => {
+      const goodError = {
+        object: 'error',
+        status: 400,
+        code: 'validation_error',
+        message: 'Missing field',
+      };
+
+      const result = NotionErrorSchema.safeParse(goodError);
+      expect(result.success).toBe(true);
     });
   });
 });

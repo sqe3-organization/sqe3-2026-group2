@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { CASE_TIMEOUT_MS, VALID_CONTENT_TYPES } from '../../hooks/fileUploads/fileUploadsConstants';
 import {
   cleanupCase,
@@ -33,6 +33,14 @@ describe('FileUploads · create', { tags: ['fileUploads', 'p1'], timeout: CASE_T
       check('id was recorded', () => {
         if (!body.id) throw new Error('id missing');
       });
+
+      // NUEVO: Demostración de Soft Assertions
+      check('soft assertions for multiple fields', () => {
+        expect.soft(body.filename, 'Filename should match').toBe('report.txt');
+        expect.soft(body.content_type, 'Content type should match').toBe(VALID_CONTENT_TYPES.txt);
+        expect.soft(body.object, 'Object type should be file_upload').toBe('file_upload');
+      });
+
       assertChecks();
     }
   );

@@ -1,0 +1,308 @@
+{
+	"info": {
+		"_postman_id": "a1b2c3d4-performance-only",
+		"name": "Notion QA - Performance (happy-path only)",
+		"description": "Reduced collection for Performance Runner. Only 200-OK happy paths. No negatives, no boundaries, no e2e. Run order: Setup -> Comments -> FileUploads -> DataSources -> Teardown.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "00 · Setup · create parent page",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Page created', function () { pm.expect(pm.response.json().id).to.be.a('string'); });",
+							"if (pm.response.code === 200) { pm.environment.set('testPageId', pm.response.json().id); }"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"parent\": { \"page_id\": \"{{parentPageId}}\" },\n  \"properties\": {\n    \"title\": { \"title\": [{ \"type\": \"text\", \"text\": { \"content\": \"QA perf parent {{$timestamp}}\" } }] }\n  }\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": { "raw": "{{baseUrl}}/pages", "host": ["{{baseUrl}}"], "path": ["pages"] }
+			}
+		},
+		{
+			"name": "01 · Create Comment",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is comment', function () { pm.expect(pm.response.json().object).to.eql('comment'); });",
+							"if (pm.response.code === 200) {",
+							"  pm.environment.set('commentId', pm.response.json().id);",
+							"  pm.environment.set('discussionId', pm.response.json().discussion_id);",
+							"}"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"parent\": { \"page_id\": \"{{testPageId}}\" },\n  \"rich_text\": [{ \"type\": \"text\", \"text\": { \"content\": \"perf test comment\" } }]\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": { "raw": "{{baseUrl}}/comments", "host": ["{{baseUrl}}"], "path": ["comments"] }
+			}
+		},
+		{
+			"name": "02 · Retrieve Comment",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is comment', function () { pm.expect(pm.response.json().object).to.eql('comment'); });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" }
+				],
+				"url": {
+					"raw": "{{baseUrl}}/comments/{{commentId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["comments", "{{commentId}}"]
+				}
+			}
+		},
+		{
+			"name": "03 · List Comments",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is list', function () { pm.expect(pm.response.json().object).to.eql('list'); });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" }
+				],
+				"url": {
+					"raw": "{{baseUrl}}/comments?block_id={{testPageId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["comments"],
+					"query": [{ "key": "block_id", "value": "{{testPageId}}" }]
+				}
+			}
+		},
+		{
+			"name": "04 · Create File Upload",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is file_upload', function () { pm.expect(pm.response.json().object).to.eql('file_upload'); });",
+							"if (pm.response.code === 200) { pm.environment.set('fileUploadId', pm.response.json().id); }"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"filename\": \"perf.txt\",\n  \"content_type\": \"text/plain\",\n  \"mode\": \"single_part\"\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": { "raw": "{{baseUrl}}/file_uploads", "host": ["{{baseUrl}}"], "path": ["file_uploads"] }
+			}
+		},
+		{
+			"name": "05 · Retrieve File Upload",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is file_upload', function () { pm.expect(pm.response.json().object).to.eql('file_upload'); });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" }
+				],
+				"url": {
+					"raw": "{{baseUrl}}/file_uploads/{{fileUploadId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["file_uploads", "{{fileUploadId}}"]
+				}
+			}
+		},
+		{
+			"name": "06 · Create DataSource",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is data_source', function () { pm.expect(pm.response.json().object).to.eql('data_source'); });",
+							"if (pm.response.code === 200) { pm.environment.set('dataSourceId', pm.response.json().id); }"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"parent\": { \"type\": \"page_id\", \"page_id\": \"{{testPageId}}\" },\n  \"title\": [{ \"type\": \"text\", \"text\": { \"content\": \"perf ds {{$timestamp}}\" } }],\n  \"properties\": {\n    \"Name\": { \"title\": {} },\n    \"Count\": { \"number\": {} }\n  }\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": { "raw": "{{baseUrl}}/data_sources", "host": ["{{baseUrl}}"], "path": ["data_sources"] }
+			}
+		},
+		{
+			"name": "07 · Get DataSource",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is data_source', function () { pm.expect(pm.response.json().object).to.eql('data_source'); });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" }
+				],
+				"url": {
+					"raw": "{{baseUrl}}/data_sources/{{dataSourceId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["data_sources", "{{dataSourceId}}"]
+				}
+			}
+		},
+		{
+			"name": "08 · Query DataSource",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Body is list', function () { pm.expect(pm.response.json().object).to.eql('list'); });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"page_size\": 10\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": {
+					"raw": "{{baseUrl}}/data_sources/{{dataSourceId}}/query",
+					"host": ["{{baseUrl}}"],
+					"path": ["data_sources", "{{dataSourceId}}", "query"]
+				}
+			}
+		},
+		{
+			"name": "99 · Teardown · trash parent page",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Status is 200', function () { pm.expect(pm.response.code).to.eql(200); });",
+							"pm.test('Page is trashed', function () { pm.expect(pm.response.json().in_trash).to.be.true; });"
+						]
+					}
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{ "key": "Authorization", "value": "Bearer {{notionToken}}", "type": "text" },
+					{ "key": "Notion-Version", "value": "{{notionVersion}}", "type": "text" },
+					{ "key": "Content-Type", "value": "application/json", "type": "text" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"in_trash\": true\n}",
+					"options": { "raw": { "language": "json" } }
+				},
+				"url": {
+					"raw": "{{baseUrl}}/pages/{{testPageId}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["pages", "{{testPageId}}"]
+				}
+			}
+		}
+	]
+}

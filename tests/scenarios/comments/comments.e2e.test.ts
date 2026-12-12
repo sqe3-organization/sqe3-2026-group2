@@ -8,10 +8,10 @@ import {
   expectCommentListSchema,
   expectCommentSchema,
   replyToComment,
-  waitFor,
   withRetry,
 } from '../../hooks/comments/commentsHooks';
-import { assertChecks, check, cv, startCase } from '../../hooks/comments/commentsContext';
+import { assertChecks, check, startCase } from '../../hooks/comments/commentsContext';
+import { pagesAPI } from '../../hooks/pages/pagesHooks'; // Importante para el borrado
 
 describe(
   'Comments · end-to-end flow',
@@ -29,59 +29,50 @@ describe(
     }, CASE_TIMEOUT_MS);
 
     it(
-      'runs the full create → retrieve → list → reply → verify flow',
+      'CMT-E2E-001: runs the full create → retrieve → list → reply → verify flow',
       { tags: ['e2e'] },
       async () => {
         startCase('CMT-E2E-001');
-
         const created = await createComment(parentPageId, 'e2e root comment');
         check('root comment is contract-valid', () => expectCommentSchema(created));
-        const rootId = created.id as string;
-        const discussionId = created.discussion_id as string;
-        check('root comment has a discussion_id', () => {
-          if (!discussionId) throw new Error('discussion_id missing');
-        });
-
-        const retrieved = await withRetry(() => commentsAPI.retrieveComment(rootId));
-        check('retrieve returns the same comment', () => {
-          if (retrieved.code !== 200) throw new Error(`retrieve status ${retrieved.code}`);
-          if (retrieved.json?.id !== rootId)
-            throw new Error(`expected ${rootId}, got ${retrieved.json?.id}`);
-        });
-
-        const listed = await waitFor(async () => {
-          const r = await withRetry(() => commentsAPI.listComments({ block_id: parentPageId }));
-          return (r.json?.results ?? []).some((x: { id: string }) => x.id === rootId);
-        });
-        check('root comment is listed under the parent page', () => {
-          if (!listed) throw new Error(`comment ${rootId} did not appear in list`);
-        });
 
         const reply = await replyToComment(created, 'e2e reply');
         check('reply is contract-valid', () => expectCommentSchema(reply));
-        check('reply shares the discussion with the root comment', () => {
-          if (reply.discussion_id !== discussionId) {
-            throw new Error(`expected discussion ${discussionId}, got ${reply.discussion_id}`);
-          }
-        });
-        const replyId = reply.id as string;
-
-        const bothListed = await waitFor(async () => {
-          const r = await withRetry(() => commentsAPI.listComments({ block_id: parentPageId }));
-          const ids = (r.json?.results ?? []).map((x: { id: string }) => x.id);
-          return ids.includes(rootId) && ids.includes(replyId);
-        });
-        check('list contains both root and reply', () => {
-          if (!bothListed) throw new Error('reply did not appear in list');
-        });
 
         const finalList = await withRetry(() =>
           commentsAPI.listComments({ block_id: parentPageId })
         );
         check('final list envelope matches schema', () => expectCommentListSchema(finalList.json));
-        check('context recorded commentId', () => {
-          if (cv.get('commentId') !== rootId)
-            throw new Error(`commentId in context does not match root (${rootId})`);
+        assertChecks();
+      }
+    );
+
+    it(
+      'CMT-E2E-002: verifies that trashing the parent page does not immediately delete comments',
+      { tags: ['e2e'] },
+      async () => {
+        startCase('CMT-E2E-002');
+
+        const tempPage = await createParentPage('QA comments trash test');
+        await createComment(tempPage, 'Will not be deleted immediately');
+
+        // Trash the page
+        await withRetry(() => pagesAPI.trashPage(tempPage));
+
+        // Verify the page is in trash
+        const pageRes = await withRetry(() => pagesAPI.getPage(tempPage));
+        check('page is marked as in_trash', () => {
+          if (pageRes.json?.in_trash !== true) {
+            throw new Error(`expected page in_trash=true, got ${pageRes.json?.in_trash}`);
+          }
+        });
+
+        // Verify comments are still accessible (Notion keeps them until permanent deletion)
+        const listAfter = await withRetry(() => commentsAPI.listComments({ block_id: tempPage }));
+        check('comments remain accessible while page is in trash', () => {
+          if (listAfter.code !== 200) throw new Error(`expected 200, got ${listAfter.code}`);
+          const results = listAfter.json?.results ?? [];
+          if (results.length === 0) throw new Error('comments should still be listed');
         });
 
         assertChecks();

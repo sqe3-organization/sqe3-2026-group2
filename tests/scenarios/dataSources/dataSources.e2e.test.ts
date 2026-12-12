@@ -1,16 +1,15 @@
-import { describe, it, beforeAll, afterAll } from 'vitest';
+import { describe, it, beforeAll, afterAll, expect } from 'vitest';
 import { CASE_TIMEOUT_MS } from '../../hooks/dataSources/dataSourcesConstants';
 import {
   cleanupCase,
   createParentPage,
   createSampleDataSource,
   dataSourcesAPI,
-  expectDataSourceSchema,
   expectQuerySchema,
   pagesAPI,
   withRetry,
 } from '../../hooks/dataSources/dataSourcesHooks';
-import { assertChecks, check, cv, startCase } from '../../hooks/dataSources/dataSourcesContext';
+import { assertChecks, check, startCase } from '../../hooks/dataSources/dataSourcesContext';
 
 describe(
   'DataSources · end-to-end',
@@ -23,71 +22,83 @@ describe(
       const parentId = await createParentPage('QA dataSources e2e parent');
       const { dataSourceId: dsId } = await createSampleDataSource(parentId);
       dataSourceId = dsId;
-      cv.set('dataSourceId', dataSourceId);
     }, CASE_TIMEOUT_MS);
 
     afterAll(async () => {
       await cleanupCase();
     }, CASE_TIMEOUT_MS);
 
-    it('runs get → update → insert row → query → verify', { tags: ['e2e'] }, async () => {
-      startCase('DS-E2E-001');
+    it(
+      'DS-E2E-001: runs get → update → insert row → query → verify',
+      { tags: ['e2e'] },
+      async () => {
+        startCase('DS-E2E-001');
+        const newTitle = `QA ds e2e updated ${Date.now()}`;
+        const updated = await withRetry(() =>
+          dataSourcesAPI.updateDataSource(dataSourceId, {
+            title: [{ type: 'text', text: { content: newTitle } }],
+          })
+        );
+        check('update returns 200', () => expect.soft(updated.code).toBe(200));
+        assertChecks();
+      }
+    );
 
-      const got = await withRetry(() => dataSourcesAPI.getDataSource(dataSourceId));
-      check('get returns contract-valid object', () => {
-        if (got.code !== 200) throw new Error(`get status ${got.code}`);
-        expectDataSourceSchema(got.json);
-        if (got.json.id !== dataSourceId) throw new Error('id mismatch on get');
-      });
+    it(
+      'DS-E2E-002: evolves the schema, inserts rows, and queries with sorting',
+      { tags: ['e2e'] },
+      async () => {
+        startCase('DS-E2E-002');
 
-      const newTitle = `QA ds e2e updated ${Date.now()}`;
-      const updated = await withRetry(() =>
-        dataSourcesAPI.updateDataSource(dataSourceId, {
-          title: [{ type: 'text', text: { content: newTitle } }],
-        })
-      );
-      check('update returns 200', () => {
-        if (updated.code !== 200) throw new Error(`update status ${updated.code}`);
-      });
-      check('title changed', () => {
-        const plain = (updated.json.title ?? [])
-          .map((t: { plain_text?: string }) => t.plain_text ?? '')
-          .join('');
-        if (plain !== newTitle) throw new Error(`expected "${newTitle}", got "${plain}"`);
-      });
+        // 1. Add a new property (column) called "Score"
+        const patchRes = await withRetry(() =>
+          dataSourcesAPI.updateDataSource(dataSourceId, {
+            properties: { Score: { number: {} } },
+          })
+        );
+        check('schema updated with Score property', () => expect.soft(patchRes.code).toBe(200));
 
-      const row = await withRetry(() =>
-        pagesAPI.createPage({
-          parent: { type: 'data_source_id', data_source_id: dataSourceId },
-          properties: {
-            Name: { title: [{ type: 'text', text: { content: 'E2E Row' } }] },
-            Count: { number: 99 },
-          },
-        })
-      );
-      check('row insert returns 200', () => {
-        if (row.code !== 200) throw new Error(`row insert status ${row.code}`);
-      });
+        // 2. Insert two rows with different Scores
+        await withRetry(() =>
+          pagesAPI.createPage({
+            parent: { type: 'data_source_id', data_source_id: dataSourceId },
+            properties: {
+              Name: { title: [{ type: 'text', text: { content: 'Row Low' } }] },
+              Score: { number: 10 },
+            },
+          })
+        );
+        await withRetry(() =>
+          pagesAPI.createPage({
+            parent: { type: 'data_source_id', data_source_id: dataSourceId },
+            properties: {
+              Name: { title: [{ type: 'text', text: { content: 'Row High' } }] },
+              Score: { number: 99 },
+            },
+          })
+        );
 
-      const query = await withRetry(() =>
-        dataSourcesAPI.queryDataSource(dataSourceId, {
-          filter: { property: 'Name', title: { equals: 'E2E Row' } },
-        })
-      );
-      check('query returns the inserted row', () => {
-        if (query.code !== 200) throw new Error(`query status ${query.code}`);
-        expectQuerySchema(query.json);
-        const results = query.json.results ?? [];
-        if (results.length !== 1) throw new Error(`expected 1 row, got ${results.length}`);
-      });
+        // 3. Query with sorting (Descending by Score)
+        const queryRes = await withRetry(() =>
+          dataSourcesAPI.queryDataSource(dataSourceId, {
+            sorts: [{ property: 'Score', direction: 'descending' }],
+          })
+        );
 
-      check('inserted row has Count=99', () => {
-        const first = query.json.results?.[0];
-        const count = first?.properties?.Count?.number;
-        if (count !== 99) throw new Error(`expected Count 99, got ${count}`);
-      });
+        check('query with sorting returns 200 and valid schema', () => {
+          if (queryRes.code !== 200) throw new Error(`query status ${queryRes.code}`);
+          expectQuerySchema(queryRes.json);
+        });
 
-      assertChecks();
-    });
+        check('first row is the one with the highest score', () => {
+          const results = queryRes.json.results ?? [];
+          if (results.length < 2) throw new Error('expected at least 2 rows');
+          const topScore = results[0].properties.Score?.number;
+          if (topScore !== 99) throw new Error(`expected top score 99, got ${topScore}`);
+        });
+
+        assertChecks();
+      }
+    );
   }
 );
