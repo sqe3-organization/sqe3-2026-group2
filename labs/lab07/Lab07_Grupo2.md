@@ -323,15 +323,22 @@ Peak
 
 #### 1.2.1 Applications That Return 429
 
+The application under test of Group 2 is the Notion REST API `2025-09-03`. Notion returns `429 Too Many Requests` when a request exceeds one of the following limits.
+
 | Application / API | Documented Rate Limit | Response Headers | Source |
 |---|---|---|---|
-| Notion API | | | |
-| | | | |
-| | | | |
+| Notion API, per-connection limit | An average of **3 requests per second** per integration token, with short bursts above the average allowed. `Retry-After` is the time until the window resets, at most 60 s. | `Retry-After` (integer seconds). Body with `"code": "rate_limited"`, `additional_data.rate_limit_reason` = `public_api_request_rate_limit` and `additional_data.retry_after`. | [Notion - Request limits](https://developers.notion.com/reference/request-limits) |
+| Notion API, per-workspace limit | Shared by all the connections of the workspace and scaled to the workspace plan. `Retry-After` can be longer than one minute. | `Retry-After` (integer seconds). Body with `"code": "rate_limited"` and `additional_data.rate_limit_reason` = `public_api_space_request_rate_limit`. | [Notion - Request limits](https://developers.notion.com/reference/request-limits) |
+| Notion API, query a data source | A separate limit of about **3 requests per second** per connection for `POST /v1/data_sources/{id}/query`. | `Retry-After` (integer seconds) with `"code": "rate_limited"`. | [Notion - Request limits](https://developers.notion.com/reference/request-limits) |
+| Notion API, service overload | Not a rate limit of the client. Notion is temporarily overloaded and returns `529` with `"code": "service_overload"`, which must be retried the same way as a `429`. | `Retry-After` (integer seconds). | [Notion - Request limits](https://developers.notion.com/reference/request-limits) |
+
+Every module of Group 2 (Pages, Blocks, Data Sources, Comments & File Uploads, Users) reached the per-connection limit during the load tests, because all the virtual users of a run shared the same integration token. No `529` response was observed.
 
 #### 1.2.2 Cause of the Error
 
-_TODO_
+The Notion API allows each integration a limited number of requests within a time window, an average of about **3 requests per second** counted over a window of up to one minute. While an integration stays under that limit, Notion processes every request normally. Once the limit is exceeded, Notion stops processing the new requests and answers all of them with `429 Too Many Requests` (`"code": "rate_limited"`) until the window resets. The `Retry-After` header indicates the number of seconds the client must wait, and after that time the same requests are processed again.
+
+The load tests of Group 2 showed this behaviour. All the virtual users of each run shared the same integration token, so the request budget of the window was consumed in the first seconds of load and Notion answered with 429 until the window reset. The error does not indicate a failure of the server or of the endpoints, since the response time of the successful requests remained stable. It is the protection that Notion applies so that a single integration cannot overload a service shared by all its users.
 
 #### 1.2.3 Evidence by Module
 
@@ -436,13 +443,95 @@ _TODO_
 
 ### 2.1 Comparison of Load Test Results with Other Teams
 
-| Team | Application | Hosting (Local / Cloud) | Load Profile | Virtual Users | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
-|---|---|---|---|---|---|---|---|---|
-| Group 2 | Notion API | Cloud | | | | | | |
-| | | | | | | | | |
-| | | | | | | | | |
+The main comparison is between the two applications under test, the **Notion API** (Group 2) and the **monday.com GraphQL API** (Other Team). Both are cloud SaaS work-management platforms reached over the internet. The Other Team also ran a **local application** and the **DummyJSON** public API as reference baselines, which are used for the local vs cloud comparison of section 2.3.
 
-_TODO_
+#### 2.1.1 Summary by Application
+
+| Application | Role | Hosting | VUs | Avg (ms) | P95 (ms) | Error Rate | Max Throughput (req/s) | Rate-Limit Model |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| **Notion API** | **Application under test (Group 2)** | **Cloud** | **3–5** | **353–498** | **426–1,016** | **0–66.03 %** | **7.48** | **~3 req/s per integration token** |
+| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–488** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
+| Local App | Reference baseline (Other Team) | Local | 1–20 | 3–8 | 5–19 | 0 % (86.70 % with `RATE_LIMIT=20`) | 234.60 | None by default, own middleware optional |
+| DummyJSON | Reference baseline (Other Team) | Cloud | 1–20 | 174–219 | 181–338 | 0–23.40 % | 60.30 | Light public throttling |
+
+> Ranges cover every run listed in the detail tables below.
+
+#### 2.1.2 Group 2 - Notion API (Cloud)
+
+| Module | Load Profile | VUs | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
+|---|---|---:|---:|---:|---:|---:|
+| **Pages** | Fixed (1 min) | 3 | 498 | 1,016 | 4.17 % | 0.36* |
+| | Ramp-up (2 min, 30 s) | 3 | 454 | 889 | 6.38 % | 0.37* |
+| | Spike (1 min) | 5 | 384 | 479 | 4.55 % | 0.33* |
+| | Peak (2 min) | 3 | 451 | 921 | 0.00 % | 0.36* |
+| **Users** | Fixed (1 min) | 3 | 355 | 445 | 59.15 % | 7.35 |
+| | Ramp-up (2 min, 30 s) | 3 | 358 | 483 | 44.92 % | 5.41 |
+| | Spike (1 min) | 5 | 376 | 847 | 6.70 % | 3.19 |
+| | Peak (2 min) | 3 | 357 | 426 | 33.82 % | 4.50 |
+| **Blocks** | Fixed (1 min) | 3 | 380 | 966 | 66.03 % | 2.35* |
+| | Spike (1 min) | 5 | 439 | 1,001 | 23.81 % | 0.95* |
+| **Data Sources / Comments / File Uploads** | Fixed (1 min) | 3 | 353 | 541 | 61.29 % | 7.48 |
+| | Spike (1 min) | 5 | 405 | 781 | 20.00 % | 3.62 |
+
+> \* In the `Pages` and `Blocks` collections, Postman reports only the 5 measured main requests per iteration, while the pre-request Setup and test-script Teardown (`pm.sendRequest`) add ~14–20+ unmeasured calls per iteration against the same Notion token quota. P95 values are copied from each Postman summary.
+
+#### 2.1.3 Other Team - monday.com GraphQL API (Application Under Test, Cloud)
+
+Postman load runs grouped by module. "General reads" are read-only queries that return the general data of an object. "Items" queries return the name of an item, the group it belongs to and its column values.
+
+| Module | Run | Load Profile | VUs | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
+|---|---|---|---:|---:|---:|---:|---:|
+| **General reads** | `mon-read-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 284 | 426 | 0.60 % (1 `ECONNRESET`) | 2.70 |
+| | `mon-read-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 243 | 293 | 0.00 % | 19.40 |
+| | `mon-read-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 244 | 312 | 0.00 % | 14.90 |
+| **Items** | `items-fixed-1` (Dec 12) | Fixed (1 min) | 1 | 488 | 769 | 0.00 % | 1.80 |
+| | `items-fixed-5` (Dec 12) | Fixed (2 min) | 5 | 298 | 732 | 46.80 % | 13.90 |
+| | `items-fixed-10` (Dec 12) | Fixed (1 min) | 10 | 150 | 565 | 85.70 % | 53.00 |
+| | `items-ramp-10` (Dec 12) | Ramp-up (2 min) | 1–10 | 184 | 651 | 77.00 % | 29.30 |
+| | `items-spike-20` (Dec 12) | Spike (2 min) | 2–20 | 475 | 776 | 0.00 % | 7.10 |
+| **Column Values** | `colval-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 281 | 812 | 73.70 % | 2.80 |
+| | `colval-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 182 | 205 | 97.40 % | 24.80 |
+| | `colval-ramp-10` (Dec 10) | Ramp-up (2 min) | 1–10 | 188 | 229 | 98.00 % | 31.40 |
+| | `colval-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 211 | 329 | 97.10 % | 16.50 |
+
+Response time per operation (Jest performance tests of the Other Team, 30 requests with 3 in parallel)
+
+| Module | Operation | P95 (ms) | Error Rate | Notes |
+|---|---|---:|---:|---|
+| **General reads** | `me` | 3,111 | 0 % | Above its 2,500 ms threshold (test failed), cold start max 4,608 ms |
+| | `boards` | 1,368 | 0 % | |
+| | `schemaTypes` | 775 | 0 % | |
+| **Items** | `itemById` | 223 | 0 % | 215 ms with 60 requests, 10 in parallel |
+| | `itemDetails` | 311 | 0 % | 330 ms with 60 requests, 10 in parallel |
+| | `boardItemsPage` (board with 20 items) | 1,026 | 0 % | 890 ms with 60 requests, 10 in parallel |
+
+#### 2.1.4 Other Team - Reference Baselines (Local App and DummyJSON)
+
+| Application | Hosting | Run | Load Profile | VUs | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| **Local App** | Local | `local-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 3 | 5 | 0.00 % | 11.50 |
+| | | `local-fixed-10` (Dec 10) | Fixed (1 min) | 10 | 5 | 13 | 0.00 % | 234.60 |
+| | | `local-fixed-10` (Dec 12) | Fixed (1 min) | 10 | 5 | 12 | 0.00 % | 227.50 |
+| | | `local-ramp-20` (Dec 10) | Ramp-up (1 min) | 1–20 | 8 | 19 | 0.00 % | 197.00 |
+| | | `local-limit-10` (Dec 10, `RATE_LIMIT=20`) | Fixed (1 min) | 10 | 4 | 10 | 86.70 % | 144.80 |
+| **DummyJSON** | Cloud | `cloud-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 200 | 181 | 0.00 % | 4.60 |
+| | | `cloud-fixed-10` (Dec 10) | Fixed (1 min) | 10 | 174 | 223 | 11.20 % | 50.50 |
+| | | `cloud-fixed-10` (Dec 12) | Fixed (1 min) | 10 | 219 | 338 | 0.00 % | 39.70 |
+| | | `cloud-ramp-20` (Dec 10) | Ramp-up (1 min) | 1–20 | 181 | 262 | 23.40 % | 60.30 |
+
+> Other Team data was executed via the Postman CLI local runner (`results-2026-12-10.md` and `items-results-2026-12-12.md`). In `cloud-fixed-1` the P95 (181 ms) is lower than the Avg (200 ms) as reported by the other team, which points to a few slow outliers raising the average.
+
+**Cross-Team Comparative Analysis**
+
+- **Throughput ceilings and rate-limiting models:** The four targets sit on clearly separated throughput tiers driven by hosting and quota architecture. The **Local App** ran unconstrained over loopback at **227.5–234.6 req/s** (10 VU) and **197.0 req/s** (Ramp 1–20 VU) with **0% errors**, returning `429` (`86.7%` failed) only when its own `RATE_LIMIT=20` middleware was enabled. **DummyJSON** tolerated **39.7–60.3 req/s** with light cloud throttling (`0–23.4%` 429). **Monday.com GraphQL** uses a **complexity-point budget** (`COMPLEXITY_BUDGET_EXHAUSTED`, `retry_in_seconds: 20–32`): lightweight reads sustained **19.4 req/s** (5 VU) and **14.9 req/s** (Spike 2–20 VU) with **0% errors**, whereas stateful E2E flows (`items` and `column values`) exhausted the complexity budget within **23–27 s** (`46.8–85.7%` 429 on `items`, `73.7–98.0%` 429 on `column values`). **Notion API** enforces the strictest uniform ceiling—**~3 req/s per integration token** across all endpoints (Group 2's read-only `Users` suite converged to **2.98–3.00 req/s** effective successful throughput across all 4 profiles, while `Pages` and `Blocks` hit `429` even at `0.36–2.35 req/s` measured because hidden Setup/Teardown calls consumed the shared token budget).
+- **The `429` latency-inversion effect (Monday.com vs. Notion):** On Monday.com E2E Items, increasing concurrency paradoxically reduced average response time: `items-fixed-1` (`0%` errors) averaged **488 ms**, `items-fixed-5` (`46.8%` 429) dropped to **298 ms**, and `items-fixed-10` (`85.7%` 429) fell to **150 ms** (similarly, `colval-fixed-5` averaged **182 ms** at `97.4%` 429 vs. `281 ms` at 1 VU). Because edge/gateway `429` rejections short-circuit expensive GraphQL resolution and database mutations, fast failures pull the blended average down while inflating attempted throughput (`53.0 req/s` in `items-fixed-10`, of which `2,770/3,233` were `429`). By contrast, on **Notion API** average latency stayed nearly flat regardless of `429` volume (`355–376 ms` in `Users`, `353–405 ms` in `Data Sources / Comments / File Uploads`, `380–439 ms` in `Blocks`), because WAN RTT (~270–320 ms) accounts for most of the latency on both `200` and `429` responses.
+- **Why Spike profiles yielded lower error rates than Fixed profiles:** Across both Notion and Monday.com, short high-VU spikes produced far fewer errors than sustained Fixed runs:
+  - Notion `Users`: **6.70%** Spike (5 VU, 194 req) vs. **59.15%** Fixed (3 VU, 448 req).
+  - Notion `Data Sources / Comments / File Uploads`: **20.00%** Spike (5 VU, 240 req) vs. **61.29%** Fixed (3 VU, 496 req).
+  - Notion `Blocks`: **23.81%** Spike (5 VU, 63 req) vs. **66.03%** Fixed (3 VU, 156 req).
+  - Monday.com `E2E Items`: **0.00%** Spike (2–20 VU, 871 req) vs. **46.80%** Fixed 5 VU (1,698 req) and **85.70%** Fixed 10 VU (3,233 req).
+  - Exception, Notion `Pages`. **4.55%** Spike (5 VU, 22 req) vs. **4.17%** Fixed (3 VU, 24 req). With so few measured requests the difference is a single `429`, so this module shows no clear trend between the two profiles.
+  - Both cloud limiters enforce **time-windowed cumulative budgets** rather than instantaneous VU caps. A brief burst surrounded by low baseline traffic accumulates fewer total requests or complexity points per window than a continuous Fixed load, allowing burst allowances to absorb the peak without prolonged quota exhaustion.
 
 ---
 
@@ -452,9 +541,15 @@ _TODO_
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `PATCH /v1/pages/{page_id}` | 497 | ~0.88 (estimated from `GET` probe; not reported by Postman) | 1 (`page`) | Highest weighted avg (`664 ms` Fixed, `497 ms` Peak) and worst single peak (`1,070 ms`, Fixed). TC_PAGES_PATCH_001 in Fixed, Ramp-up and Spike, TC_PAGES_PATCH_002 in Peak. |
+| `GET /v1/pages/{page_id}` | 464 | 0.88 | 1 (`page`) | Read-only probe: `897 B` (`0.88 KB`, HTTP 200). Load peaks reached `1,016 ms` (Fixed) and `977 ms` (Ramp-up). |
+| `POST /v1/pages/{page_id}/move` | 441 | ~0.88 (write endpoint; not reported by Postman) | 1 (`page`) | Second-highest single peak (`1,039 ms`, Peak); likely caused by the server-side update of the parent hierarchy (not measured). |
+| `GET /v1/pages/{page_id}/properties/{property_id}` | 433 | 0.50 | 1 property item (`list`) | Read-only `title` property probe: `507 B` (`0.50 KB`, HTTP 200). Smallest measured read payload, within 7% of `GET /pages/{id}` latency. |
+| `POST /v1/pages` | 426 | ~0.88 (write endpoint; not reported by Postman) | 1 (`page`) | Lowest weighted avg in Pages (`381–445 ms` across profiles; Max `713 ms`). |
 
-_TODO_
+> Weighted Avg is calculated across Kevin's four Postman runs in `1.1.2` (`caps/kevin_uruchi/load_test_01..04.png`, 138 measured requests total). Read-only response sizes were measured directly against Notion API `2025-09-03` (`Buffer.byteLength(body, 'utf8') / 1024`).
+
+All five `Pages` endpoints return compact single-object payloads (`0.50–0.88 KB` on measured reads), yet weighted averages span `426–497 ms` and peaks exceed `1,000 ms` on `PATCH` (`1,070 ms`), `POST /move` (`1,039 ms`), and `GET` (`1,016 ms`). Payload size has minimal impact at < 1 KB; latency is driven by cloud RTT and Notion's internal page-mutation/indexing overhead.
 
 
 #### Karen Ivonne Cruz Alvarez - Blocks
@@ -477,36 +572,54 @@ The response time does not grow with the amount of data: the request with 3 item
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `POST /v1/search` (`{"page_size": 10}`) | 407 | 0.99 | 1 item (`list`) | Single-request baseline probe (`1,017 B`, HTTP 200); pending full Postman load run. Largest measured read payload across Group 2 even with 1 accessible object. |
 
-_TODO_
+> Section `1.1.2` for Databases & Search does not yet contain Postman load-test runs, so only the verified read-only baseline probe is recorded above (no load metrics fabricated). `GET /v1/databases/{database_id}` was not probed because no accessible database ID was present in `.env` or returned by `POST /v1/search`.
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `POST /v1/databases` (Data Sources setup) | 490–1,000 | Not reported by Postman Performance (write/schema object) | 1 (`database`) | Heaviest endpoint documented in `1.1.2` (worst peak `3,749 ms` / `3.7 s` in Spike); server-side schema & data-source creation drives latency. |
+| `PATCH /v1/pages/{page_id}` (Teardown, trash page) | 353–405 (module avg) | ~0.88 (single `page` object; `GET` probe reference) | 1 (`page`) | Second-highest single peaks documented in `1.1.2`: `2,274 ms` (Fixed) and `2,969 ms` (Ramp-up) despite a compact single-page payload. |
+| `GET /v1/comments?block_id={block_id}` | 353–405 (module avg; single probe `385`) | 0.14 | 0 items (`list`) | Read-only probe measured `148 B` (`0.14 KB`, HTTP 200) for an empty comment list; per-endpoint Postman Avg not exported in `1.1.2` summaries. |
 
-_TODO_
+> Load-test averages and peak values come directly from Valentina's documented observations in `1.1.2` (`caps/valentina/load_test_01..04.png`). Read-only payload size for `GET /v1/comments` was measured directly via HTTP probe.
+
+Valentina's module confirms that the slowest cloud requests are not caused by large response bodies: `POST /v1/databases` (`490–1,000 ms` avg, `3.7 s` peak) and `PATCH /v1/pages/{page_id}` (`2.3–3.0 s` peaks) return single metadata objects, whereas lightweight reads like `GET /v1/comments?block_id={id}` (`0.14 KB`) still take ~350–400 ms due to baseline network RTT and API gateway processing.
 
 
 #### Gabriel Marcos Guaman Ortuño - Users & OAuth
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `GET /v1/users/me` (`USERS-01`) | 398 | 0.38 | 1 (`user`) | Weighted avg across 4 profiles (`390 ms` Fixed, `395 ms` Ramp-up, `437 ms` Spike, `396 ms` Peak; Max `1,073 ms`). Read-only probe: `389 B`. |
+| `GET /v1/users/{user_id}` (`USERS-03`) | 347 | 0.38 | 1 (`user`) | Weighted avg across 4 profiles (`346 ms` Fixed, `348 ms` Ramp-up, `353 ms` Spike, `344 ms` Peak; Max `1,019 ms`). Exact same `389 B` payload as `/users/me`. |
+| `GET /v1/users?page_size=10` (`USERS-02`) | 331 | 0.90 | 4 items (`list`) | Weighted avg across 4 profiles (`327 ms` Fixed, `333 ms` Ramp-up, `338 ms` Spike, `331 ms` Peak; Max `1,017 ms`). Read-only probe: `922 B`—largest payload, fastest response. |
 
-_TODO_
+> Weighted Avg is calculated across Gabriel's four Postman runs in `1.1.2` (`caps/gabrielguaman/load_test_01..04.png`, 1,845 total requests). Response sizes and item counts were measured via read-only HTTP 200 probes against Notion API `2025-09-03`.
+
+Although `GET /v1/users/me` returns a single `0.38 KB` (`389 B`) bot-user JSON object—identical in size to `GET /v1/users/{user_id}` and **2.37x smaller** than `GET /v1/users?page_size=10` (`0.90 KB`, 4 users)—it was consistently the slowest `Users` endpoint in every load profile (**398 ms** weighted avg vs. **347 ms** and **331 ms**). For lightweight payloads (< 5 KB), JSON serialization and download time are negligible (< 1 ms); response time is dominated by WAN RTT/TLS overhead and backend processing (resolving the bearer token's bot identity and workspace binding on `/v1/users/me` versus direct ID lookup or cached workspace listing).
 
 
 #### 2.2.1 Team Summary
 
 | Rank | Module | Request | Avg Response Time (ms) | Response Size (KB) |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
+| 1 | Data Sources, Comments & File Uploads | `POST /v1/databases` | 490–1,000 (peak 3,749) | Not reported (write/schema object) |
+| 2 | Pages | `PATCH /v1/pages/{page_id}` | 497 (peak 1,070) | ~0.88 (single `page` object; `GET` probe `0.88 KB`) |
+| 3 | Blocks | `GET /v1/blocks/{id}/children` | 466 (3 seeded blocks) | 0.64 (1-block read-only probe; not reported by Postman) |
+| 4 | Pages | `GET /v1/pages/{page_id}` | 464 (peak 1,016) | 0.88 (read-only probe: `897 B`) |
+| 5 | Blocks | `GET /v1/blocks/{id}` | 455 (1 block) | 0.55 (read-only probe: `566 B`) |
+| 6 | Users & OAuth | `GET /v1/users/me` | 398 (range 390–437) | 0.38 (read-only probe: `389 B`) |
+
+> Ranking covers endpoints with completed multi-profile Postman load runs in `1.1.2`. Sebastián's `POST /v1/search` (`407 ms`, `0.99 KB` on a single-request baseline probe) is tracked separately pending full Postman load execution.
+
+**Cross-Team Latency vs. Data Volume Findings:** Comparing Group 2's Notion measurements with the other team's Monday.com Jest performance benchmarks (`itemById` P95 **223 ms** at 30 req / **215 ms** at 60 req < `itemDetails` P95 **311 ms** / **330 ms** < `boardItemsPage` returning 20 items at P95 **1,026 ms** / **890 ms**; plus `boards` P95 **1,368 ms**, `schemaTypes` P95 **775 ms**, and `me` cold-start P95 **3,111 ms** / max **4,608 ms**) demonstrates two complementary latency drivers:
+
+1. **Data-volume and query-depth scaling on multi-item queries:** When a single request fetches and serializes larger collections or nested fields (Monday.com's `boardItemsPage` with 20 items at `890–1,026 ms` P95—roughly **4x slower** than single-item `itemById`—and Notion's list/search endpoints such as `GET /v1/blocks/{id}/children` and `POST /v1/search` as item counts grow), database traversal and payload assembly visibly increase latency.
+2. **Server-side write, schema, and auth-resolution complexity on small payloads:** For compact responses (< 1 KB), payload size does **not** predict latency. Notion's slowest endpoints—`POST /v1/databases` (`490–1,000 ms`, peak `3.7 s`), `PATCH /v1/pages/{id}` (`497 ms` avg, peaks `1.1–3.0 s`), and `GET /v1/users/me` (`398 ms` for `0.38 KB`)—as well as Monday.com's `me` query under cold start (`3,111 ms` P95, `4,608 ms` max, exceeding its `2,500 ms` threshold despite minimal user data), prove that backend resource provisioning, transactional writes, and authentication/cold-start resolution outweigh byte size.
 
 ---
 
@@ -514,25 +627,37 @@ _TODO_
 
 #### 2.3.1 Similarities
 
-_TODO_
+- **Time-window burst tolerance before `429` saturation:** Both cloud APIs absorbed an initial burst before enforcing sustained `429` throttling—roughly **26–27 s** on Notion `Fixed 3 VU` (`Data Sources` at ~26 s, `Users` at ~27 s, `Blocks` at ~32 s, `Pages` at ~42 s) and **23–27 s** on Monday.com E2E `Fixed` runs (`items-fixed-10` at ~23 s, `colval-fixed-1` at ~27 s).
+- **Stable baseline latency prior to saturation:** Across both local and cloud environments, response time remained flat as concurrency grew within safe limits—the Local App stayed at **3–8 ms** from 1 to 20 VU, Notion remained at **353–498 ms** from 1 to 5 VU, and Monday.com reads held at **243–244 ms** from 5 VU up to a 20 VU Spike.
+- **Hard rate-limit ceilings independent of VU count:** Once a rate-limiting threshold was crossed, adding more virtual users only increased error percentages without increasing successful throughput—Notion stayed pinned at **~3.00 req/s** effective throughput across all 4 `Users` profiles, the Local App with `RATE_LIMIT=20` rejected **86.7%** of requests at 10 VU, and Monday.com `column values` rejected **97.1–98.0%** across 5–20 VU profiles.
+- **Latency amplification on complex operations and larger datasets:** Both platforms exhibited higher latency when backend work or returned item volume grew—write/schema mutations (`POST /v1/databases`, `PATCH /v1/pages/{id}`) on Notion and nested/multi-item GraphQL queries (`boardItemsPage` with 20 items at `1,026 ms` P95, `boards` at `1,368 ms` P95) on Monday.com.
 
 #### 2.3.2 Differences
 
-_TODO_
+- **Comparability of the runs:** The two teams did not run equivalent tests. The other team used the **Postman CLI local runner** with **1 to 20 VU** against a local app, DummyJSON and Monday.com, while Group 2 used the **Postman desktop app** with **3 to 5 VU** against Notion, and each module measured a different set of endpoints. The comparison is therefore about behaviour patterns (latency level, throughput ceiling, rate-limit model), not about which application is faster at the same load.
+- **Free plans on both teams:** Both teams ran their tests on the free plan of each platform, without any paid subscription, so the limits measured are the lowest ones each service offers. Notion scales its request limits to the workspace plan ([Notion - Request limits](https://developers.notion.com/reference/request-limits)), and monday.com gives free and trial accounts a smaller per-minute complexity budget (1,000,000 points) than paid plans (10,000,000 points) ([Azure Databricks - monday.com troubleshooting](https://learn.microsoft.com/azure/databricks/ingestion/lakeflow-connect/monday-com-troubleshoot)). With a paid plan, the `429` responses of both APIs would appear later and at a higher load.
+- **Network RTT and TLS overhead:** Local App requests traversed `localhost` loopback in **3–8 ms** Avg (`5–19 ms` P95), whereas cloud requests incurred DNS lookup, TLS termination, edge routing, and WAN round-trip latency—**174–219 ms** Avg on DummyJSON, **243–488 ms** on Monday.com, and **353–498 ms** on Notion API from Bolivia.
+- **Throughput capacity gap:** The Local App achieved **227.5–234.6 req/s** at 10 VU (`197.0 req/s` Ramp 1–20 VU, `0%` errors), compared to **39.7–60.3 req/s** on DummyJSON, **19.4 req/s** on Monday.com reads (dropping to **1.8 req/s** error-free on E2E item mutations), and **~3.0 req/s** effective successful throughput on Notion API.
+- **Rate-limiting architecture:**
+  - *Local App:* Unconstrained by default; only enforced a fixed local threshold when `RATE_LIMIT=20` middleware was explicitly turned on.
+  - *Notion API:* Uniform **per-integration-token time window (~3 req/s on average, `Retry-After` up to 60 s until the window resets)** shared across all endpoints and all unmeasured Setup/Teardown calls, making read-only and write collections hit `429` at the same ~3 req/s effective boundary.
+  - *Monday.com GraphQL:* **Complexity-point budget** (`COMPLEXITY_BUDGET_EXHAUSTED`, `retry_in_seconds: 20–32`), which permitted `0%` error rates on lightweight reads up to 20 VU Spike (`14.9–19.4 req/s`) while severely throttling expensive mutations (`46.8–98.0%` 429).
+  - *DummyJSON:* Lightweight public cloud throttling (`0–23.4%` 429 at 10–20 VU).
+- **Latency response under `429` throttling:** Monday.com displayed strong **latency inversion** (`items-fixed-1` **488 ms** at `0%` errors vs. `items-fixed-10` **150 ms** at `85.7%` 429) because fast gateway rejections bypass GraphQL/DB execution, and the Local App (`RATE_LIMIT=20`) similarly dropped slightly (`5 ms` to `4 ms`). On Notion, average latency stayed flat (`353–405 ms`) because WAN RTT dominates both `200` and `429` responses.
 
 #### 2.3.3 Local vs Cloud Application
 
-| Factor | Local Application | Cloud Application (Notion) |
+| Factor | Local Application | Cloud Application (Notion, Monday.com & DummyJSON) |
 |---|---|---|
-| Network latency | | |
-| Rate limiting | | |
-| Infrastructure / scaling | | |
-| Data volume | | |
-| Result stability | | |
+| Network latency | Loopback (`localhost`) with zero WAN hops or public TLS termination: **3–8 ms** Avg, **5–19 ms** P95 across 1–20 VU. | Dominated by WAN RTT, DNS, TLS, and API gateway routing: **353–498 ms** Avg (**426–1,016 ms** P95) on Notion, **243–488 ms** Avg on Monday.com, and **174–219 ms** Avg on DummyJSON. |
+| Rate limiting | None by default (`227.5–234.6 req/s` at 0% errors); fully configurable in middleware (`RATE_LIMIT=20` produced `86.7%` 429 at 10 VU on demand). | Externally enforced and non-negotiable: Notion caps integrations at **~3 req/s** per token (`0–66.03%` 429 at 3–5 VU); Monday.com enforces a GraphQL complexity budget (`46.8–98.0%` 429 on E2E writes); DummyJSON throttles lightly (`0–23.4%` 429 at 10–20 VU). |
+| Infrastructure / scaling | Single developer machine bounded by local CPU/RAM; zero multi-tenant noise, but cannot represent distributed horizontal scaling or production gateway queues. | Managed multi-tenant cloud infrastructure with edge gateways, autoscaling, and distributed storage; absorbs moderate spikes without crashing (`0%` 5xx on Notion), but introduces cold starts (Monday.com `me` max **4,608 ms**) and transient resets (`1 ECONNRESET` on `mon-read-fixed-1`). |
+| Data volume | Transferring small or medium JSON payloads locally adds sub-millisecond overhead; latency directly reflects local serialization and in-memory/local DB queries. | At < 1 KB (`0.14–0.99 KB` on Notion probes), payload size is masked by ~300 ms WAN RTT; larger multi-item/nested queries (Monday.com `boardItemsPage` 20 items at **890–1,026 ms** P95 vs. `itemById` **215–223 ms**) incur measurable DB traversal and serialization cost. |
+| Result stability | Highly repeatable across runs (`local-fixed-10` reproduced **5 ms** Avg, **12–13 ms** P95, **227.5–234.6 req/s** across Dec 10 and Dec 12). | Higher tail variance and run-to-run jitter from internet routing, shared cloud tenants, and rate-limit state (Notion single peaks reached **1,073–3,749 ms**; DummyJSON `cloud-fixed-10` varied between **174 ms / 11.2% 429** on Dec 10 and **219 ms / 0% 429** on Dec 12). |
 
 #### 2.3.4 Conclusion
 
-_TODO_
+Comparing local and cloud load-test results confirms that **local benchmarks** and **cloud benchmarks** answer fundamentally different QA questions. Testing a locally hosted application isolates code efficiency, middleware overhead, and database query cost with high repeatability (**3–8 ms**, **227–235 req/s**), making it ideal for regression profiling and capacity tuning. Testing a third-party cloud SaaS API such as Notion or Monday.com primarily measures **WAN network latency**, **multi-tenant tail variance** (P95/Max spikes and cold starts), and **vendor rate-limiting policies** (Notion's ~3 req/s per-token time window vs. Monday.com's GraphQL complexity budget) rather than server saturation. Consequently, effective performance testing against external cloud APIs should combine paced, low-concurrency SLA latency monitoring (respecting `Retry-After` and staying within documented quotas) with targeted resilience tests that verify graceful `429` handling instead of high-VU stress floods.
 
 <div style="page-break-after: always;"></div>
 
@@ -760,7 +885,7 @@ _TODO_
 
 | Team Member | Lab 07 Contributions & Implemented Scope | Section / Item Worked On | Additional Comments & Status |
 |---|---|---|---|
-| **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. | Activity 1.1 (`1.1.2` Users & OAuth scope) | Activity 1.1 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
+| **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. Completed Activity #2 (`2.1`, `2.2`, `2.3`): cross-team load-test comparison (Notion API vs. Local App, DummyJSON, and Monday.com GraphQL), read-only HTTP payload-size probes (`KB` and item counts) and latency-vs.-data analysis, and Local vs. Cloud architectural comparison. | Activity 1.1 (`1.1.2` Users & OAuth scope), Activity 2 (`2.1`, `2.2`, `2.3`) | Activities 1.1 and 2 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
 | **Sebastián Pereyra** | | | |
