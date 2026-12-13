@@ -26,6 +26,7 @@
       "methodName": "getDatabase",
       "description": "Retrieve a database container object",
       "testableStatusCodes": [200, 400, 401, 403, 404],
+      "note": "403 no reproducible con token de solo lectura",
       "parameters": ["database_id", "Notion-Version"]
     },
     {
@@ -51,6 +52,7 @@
       "methodName": "queryDatabase",
       "description": "Query database rows via its primary data source (replaces legacy /v1/databases/:id/query)",
       "testableStatusCodes": [200, 400, 401, 403, 404],
+      "note": "403 no reproducible con token de solo lectura",
       "parameters": [
         "data_source_id",
         "Notion-Version",
@@ -66,6 +68,7 @@
       "methodName": "search",
       "description": "Search workspace pages and data sources by title and object filter",
       "testableStatusCodes": [200, 400, 401, 403],
+      "note": "403 no reproducible con token de solo lectura",
       "parameters": ["Notion-Version", "query", "sort", "filter", "start_cursor", "page_size"]
     }
   ]
