@@ -43,143 +43,149 @@ describe('Search API — POST /search', { tags: ['search'] }, () => {
     'TC_SEARCH_001 - [Happy Path] [Smoke] [P1] Search with empty body returns 200 and valid paginated list',
     { tags: ['happy-path', 'p1'] },
     async () => {
-    const response = await searchAPI.search({});
+      const response = await searchAPI.search({});
 
-    expect(response.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(response, 15_000);
+      expect(response.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(response, 15_000);
 
-    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
-    expect(list.object).toBe('list');
-    for (const item of list.results) {
-      expect(String(item.id)).toMatch(UUIDv4Regex);
+      const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+      expect(list.object).toBe('list');
+      for (const item of list.results) {
+        expect(String(item.id)).toMatch(UUIDv4Regex);
+      }
     }
-  });
+  );
 
   it(
     'TC_SEARCH_002 - [Happy Path] [Regression] [P1] Search filtered by page returns only page objects',
     { tags: ['happy-path', 'p1'] },
     async () => {
-    const response = await searchAPI.search({
-      filter: { value: 'page', property: 'object' },
-    });
+      const response = await searchAPI.search({
+        filter: { value: 'page', property: 'object' },
+      });
 
-    expect(response.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(response, 15_000);
+      expect(response.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(response, 15_000);
 
-    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
-    for (const item of list.results) {
-      expect(item.object).toBe('page');
-      expect(String(item.id)).toMatch(UUIDv4Regex);
+      const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+      for (const item of list.results) {
+        expect(item.object).toBe('page');
+        expect(String(item.id)).toMatch(UUIDv4Regex);
+      }
     }
-  });
+  );
 
   it(
     'TC_SEARCH_003 - [Happy Path] [Regression] [P1] Search filtered by data_source (2025-09-03) excludes page objects',
     { tags: ['happy-path', 'p1'] },
     async () => {
-    const response = await searchAPI.search({
-      filter: { value: 'data_source', property: 'object' },
-    });
+      const response = await searchAPI.search({
+        filter: { value: 'data_source', property: 'object' },
+      });
 
-    expect(response.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(response, 15_000);
+      expect(response.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(response, 15_000);
 
-    const list = SchemaValidator.assertValid(SearchListSchema, response.data);
-    for (const item of list.results) {
-      expect(item.object).toBe('data_source');
-      expect(item.object).not.toBe('page');
-      expect(String(item.id)).toMatch(UUIDv4Regex);
+      const list = SchemaValidator.assertValid(SearchListSchema, response.data);
+      for (const item of list.results) {
+        expect(item.object).toBe('data_source');
+        expect(item.object).not.toBe('page');
+        expect(String(item.id)).toMatch(UUIDv4Regex);
+      }
     }
-  });
+  );
 
   it(
     'TC_SEARCH_004 - [Happy Path] [Regression] [P2] Sort descending and ascending by last_edited_time preserves timestamp order',
     { tags: ['happy-path', 'p2'] },
     async () => {
-    const descRes = await searchAPI.search({
-      sort: { direction: 'descending', timestamp: 'last_edited_time' },
-      page_size: 10,
-    });
+      const descRes = await searchAPI.search({
+        sort: { direction: 'descending', timestamp: 'last_edited_time' },
+        page_size: 10,
+      });
 
-    expect(descRes.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(descRes, 15_000);
-    const descList = SchemaValidator.assertValid(SearchListSchema, descRes.data);
+      expect(descRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(descRes, 15_000);
+      const descList = SchemaValidator.assertValid(SearchListSchema, descRes.data);
 
-    for (let i = 0; i < descList.results.length - 1; i += 1) {
-      const currentTs = Date.parse(String(descList.results[i].last_edited_time));
-      const nextTs = Date.parse(String(descList.results[i + 1].last_edited_time));
-      expect(currentTs).toBeGreaterThanOrEqual(nextTs);
+      for (let i = 0; i < descList.results.length - 1; i += 1) {
+        const currentTs = Date.parse(String(descList.results[i].last_edited_time));
+        const nextTs = Date.parse(String(descList.results[i + 1].last_edited_time));
+        expect(currentTs).toBeGreaterThanOrEqual(nextTs);
+      }
+
+      await throttleDatabasesRequest();
+      const ascRes = await searchAPI.search({
+        sort: { direction: 'ascending', timestamp: 'last_edited_time' },
+        page_size: 10,
+      });
+
+      expect(ascRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(ascRes, 15_000);
+      const ascList = SchemaValidator.assertValid(SearchListSchema, ascRes.data);
+
+      for (let i = 0; i < ascList.results.length - 1; i += 1) {
+        const currentTs = Date.parse(String(ascList.results[i].last_edited_time));
+        const nextTs = Date.parse(String(ascList.results[i + 1].last_edited_time));
+        expect(currentTs).toBeLessThanOrEqual(nextTs);
+      }
     }
-
-    await throttleDatabasesRequest();
-    const ascRes = await searchAPI.search({
-      sort: { direction: 'ascending', timestamp: 'last_edited_time' },
-      page_size: 10,
-    });
-
-    expect(ascRes.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(ascRes, 15_000);
-    const ascList = SchemaValidator.assertValid(SearchListSchema, ascRes.data);
-
-    for (let i = 0; i < ascList.results.length - 1; i += 1) {
-      const currentTs = Date.parse(String(ascList.results[i].last_edited_time));
-      const nextTs = Date.parse(String(ascList.results[i + 1].last_edited_time));
-      expect(currentTs).toBeLessThanOrEqual(nextTs);
-    }
-  });
+  );
 
   it(
     'TC_SEARCH_005 - [Boundary] [Regression] [P2] Pagination with page_size=1 and start_cursor yields non-overlapping IDs',
     { tags: ['boundary', 'p2'] },
     async () => {
-    const page1Res = await searchAPI.search({ page_size: 1 });
+      const page1Res = await searchAPI.search({ page_size: 1 });
 
-    expect(page1Res.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(page1Res, 15_000);
-    const page1 = SchemaValidator.assertValid(SearchListSchema, page1Res.data);
-    expect(page1.results.length).toBeLessThanOrEqual(1);
+      expect(page1Res.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(page1Res, 15_000);
+      const page1 = SchemaValidator.assertValid(SearchListSchema, page1Res.data);
+      expect(page1.results.length).toBeLessThanOrEqual(1);
 
-    if (page1.results.length === 1 && page1.has_more && page1.next_cursor) {
-      await throttleDatabasesRequest();
-      const page2Res = await searchAPI.search({
-        page_size: 1,
-        start_cursor: page1.next_cursor,
-      });
+      if (page1.results.length === 1 && page1.has_more && page1.next_cursor) {
+        await throttleDatabasesRequest();
+        const page2Res = await searchAPI.search({
+          page_size: 1,
+          start_cursor: page1.next_cursor,
+        });
 
-      expect(page2Res.status).toBe(200);
-      assertDatabaseCommonHeadersAndSla(page2Res, 15_000);
-      const page2 = SchemaValidator.assertValid(SearchListSchema, page2Res.data);
-      expect(page2.results.length).toBeLessThanOrEqual(1);
+        expect(page2Res.status).toBe(200);
+        assertDatabaseCommonHeadersAndSla(page2Res, 15_000);
+        const page2 = SchemaValidator.assertValid(SearchListSchema, page2Res.data);
+        expect(page2.results.length).toBeLessThanOrEqual(1);
 
-      if (page2.results.length === 1) {
-        expect(page2.results[0].id).not.toBe(page1.results[0].id);
+        if (page2.results.length === 1) {
+          expect(page2.results[0].id).not.toBe(page1.results[0].id);
+        }
       }
     }
-  });
+  );
 
   it(
     'TC_SEARCH_006 - [Boundary] [Regression] [P3] Nonexistent query returns empty results and Unicode query executes safely',
     { tags: ['boundary', 'p3'] },
     async () => {
-    const missingToken = `zzz_nonexistent_query_${DataFactory.text(10)}`;
-    const emptyRes = await searchAPI.search({ query: missingToken });
+      const missingToken = `zzz_nonexistent_query_${DataFactory.text(10)}`;
+      const emptyRes = await searchAPI.search({ query: missingToken });
 
-    expect(emptyRes.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(emptyRes, 15_000);
-    const emptyList = SchemaValidator.assertValid(SearchListSchema, emptyRes.data);
-    // Notion search is fuzzy and may still return recent pages of the workspace, so the check is
-    // that no result actually contains the token instead of expecting an empty list
-    expect(JSON.stringify(emptyList.results)).not.toContain(missingToken);
+      expect(emptyRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(emptyRes, 15_000);
+      const emptyList = SchemaValidator.assertValid(SearchListSchema, emptyRes.data);
+      // Notion search is fuzzy and may still return recent pages of the workspace, so the check is
+      // that no result actually contains the token instead of expecting an empty list
+      expect(JSON.stringify(emptyList.results)).not.toContain(missingToken);
 
-    await throttleDatabasesRequest();
-    const unicodeRes = await searchAPI.search({
-      query: 'データベース 📊 Éxito',
-    });
+      await throttleDatabasesRequest();
+      const unicodeRes = await searchAPI.search({
+        query: 'データベース 📊 Éxito',
+      });
 
-    expect(unicodeRes.status).toBe(200);
-    assertDatabaseCommonHeadersAndSla(unicodeRes, 15_000);
-    SchemaValidator.assertValid(SearchListSchema, unicodeRes.data);
-  });
+      expect(unicodeRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(unicodeRes, 15_000);
+      SchemaValidator.assertValid(SearchListSchema, unicodeRes.data);
+    }
+  );
 
   it(
     'TC_SEARCH_007 - [Negative] [Regression] [P1] Reject missing Authorization header (401 unauthorized)',

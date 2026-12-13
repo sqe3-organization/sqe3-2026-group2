@@ -109,7 +109,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     const manager = RequestManager.getInstance();
     manager.getDefaultClient();
 
-    const cfg = handle.getReq()({ method: 'get', url: '/databases/123', headers: {} } as InternalAxiosRequestConfig);
+    const cfg = handle.getReq()({
+      method: 'get',
+      url: '/databases/123',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const res = handle.getRes()({
       status: 200,
       statusText: 'OK',
@@ -132,7 +136,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     const manager = RequestManager.getInstance();
     manager.getDefaultClient();
 
-    const cfg = handle.getReq()({ method: 'post', url: '/search', headers: {} } as InternalAxiosRequestConfig);
+    const cfg = handle.getReq()({
+      method: 'post',
+      url: '/search',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const res = handle.getRes()({
       status: 429,
       statusText: 'Too Many Requests',
@@ -182,7 +190,10 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
       maxRetryWaitMs: 5000,
     });
 
-    const promise = client.request({ method: 'POST', url: '/data_sources/ds/query' } as InternalAxiosRequestConfig) as Promise<TimedAxiosResponse>;
+    const promise = client.request({
+      method: 'POST',
+      url: '/data_sources/ds/query',
+    } as InternalAxiosRequestConfig) as Promise<TimedAxiosResponse>;
     await vi.advanceTimersByTimeAsync(1500);
     await vi.advanceTimersByTimeAsync(2500);
     const finalRes = await promise;
@@ -206,13 +217,24 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     mockedAxiosCreate.mockReturnValue(handle.instance);
 
     handle.queueResponse({ status: 429, headers: {}, data: { code: 'rate_limited' } });
-    handle.queueResponse({ status: 429, headers: { 'retry-after': '   ' }, data: { code: 'rate_limited' } });
-    handle.queueResponse({ status: 429, headers: { 'retry-after': 'not-a-date' }, data: { code: 'rate_limited' } });
+    handle.queueResponse({
+      status: 429,
+      headers: { 'retry-after': '   ' },
+      data: { code: 'rate_limited' },
+    });
+    handle.queueResponse({
+      status: 429,
+      headers: { 'retry-after': 'not-a-date' },
+      data: { code: 'rate_limited' },
+    });
 
     const manager = RequestManager.getInstance();
     const client = manager.getDefaultClient();
 
-    const promise = client.request({ method: 'GET', url: '/databases/id' } as InternalAxiosRequestConfig) as Promise<TimedAxiosResponse>;
+    const promise = client.request({
+      method: 'GET',
+      url: '/databases/id',
+    } as InternalAxiosRequestConfig) as Promise<TimedAxiosResponse>;
     // attempt 0 -> 500ms, attempt 1 -> min(500*2, 900) = 900ms, attempt 2 -> exhausted
     await vi.advanceTimersByTimeAsync(500);
     await vi.advanceTimersByTimeAsync(900);
@@ -238,7 +260,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     const req = handle.getReq();
     const res = handle.getRes();
 
-    const cfg1 = req({ method: 'get', url: '/databases/1', headers: {} } as InternalAxiosRequestConfig);
+    const cfg1 = req({
+      method: 'get',
+      url: '/databases/1',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const payloadObj = { object: 'database', title: 'Ábaco' };
     const r1 = res({
       status: 200,
@@ -249,7 +275,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     } as AxiosResponse) as TimedAxiosResponse;
     expect(r1.responseBytes).toBe(Buffer.byteLength(JSON.stringify(payloadObj), 'utf8'));
 
-    const cfg2 = req({ method: 'get', url: '/databases/2', headers: {} } as InternalAxiosRequestConfig);
+    const cfg2 = req({
+      method: 'get',
+      url: '/databases/2',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const r2 = res({
       status: 200,
       statusText: 'OK',
@@ -259,7 +289,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     } as AxiosResponse) as TimedAxiosResponse;
     expect(r2.responseBytes).toBe(Buffer.byteLength('plain-text-body', 'utf8'));
 
-    const cfg3 = req({ method: 'get', url: '/databases/3', headers: {} } as InternalAxiosRequestConfig);
+    const cfg3 = req({
+      method: 'get',
+      url: '/databases/3',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const buf = Buffer.from('binary-payload');
     const r3 = res({
       status: 200,
@@ -270,7 +304,11 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     } as AxiosResponse) as TimedAxiosResponse;
     expect(r3.responseBytes).toBe(buf.byteLength);
 
-    const cfg4 = req({ method: 'get', url: '/databases/4', headers: {} } as InternalAxiosRequestConfig);
+    const cfg4 = req({
+      method: 'get',
+      url: '/databases/4',
+      headers: {},
+    } as InternalAxiosRequestConfig);
     const r4 = res({
       status: 204,
       statusText: 'No Content',
@@ -281,7 +319,9 @@ describe('RequestManager — Opt-in Metrics & 429 Retry', { tags: ['unit'] }, ()
     expect(r4.responseBytes).toBe(0);
 
     // Confirm Authorization header is never logged in Response metrics
-    const metricsCalls = loggerDebugSpy.mock.calls.filter((c: unknown[]) => c[0] === 'Response metrics');
+    const metricsCalls = loggerDebugSpy.mock.calls.filter(
+      (c: unknown[]) => c[0] === 'Response metrics'
+    );
     expect(metricsCalls.length).toBe(4);
     expect(JSON.stringify(metricsCalls)).not.toContain('Authorization');
   });

@@ -45,89 +45,92 @@ describe(
         const description = `Contract description ${DataFactory.text(10)}`;
         const coverUrl = DEFAULT_DATABASE_COVER_URL;
 
-    const createRes = await databasesAPI.createDatabase({
-      parent: { type: 'page_id', page_id: parentPageId },
-      title: [{ type: 'text', text: { content: title } }],
-      description: [{ type: 'text', text: { content: description } }],
-      is_inline: false,
-      icon: { type: 'emoji', emoji: '📘' },
-      cover: { type: 'external', external: { url: coverUrl } },
-      initial_data_source: { properties: { Name: { title: {} } } },
-    });
+        const createRes = await databasesAPI.createDatabase({
+          parent: { type: 'page_id', page_id: parentPageId },
+          title: [{ type: 'text', text: { content: title } }],
+          description: [{ type: 'text', text: { content: description } }],
+          is_inline: false,
+          icon: { type: 'emoji', emoji: '📘' },
+          cover: { type: 'external', external: { url: coverUrl } },
+          initial_data_source: { properties: { Name: { title: {} } } },
+        });
 
-    // Precondition remains hard: without 200 and an ID, the remaining checks cannot run meaningfully.
-    expect(createRes.status, JSON.stringify(createRes.data)).toBe(200);
-    assertDatabaseCommonHeadersAndSla(createRes);
+        // Precondition remains hard: without 200 and an ID, the remaining checks cannot run meaningfully.
+        expect(createRes.status, JSON.stringify(createRes.data)).toBe(200);
+        assertDatabaseCommonHeadersAndSla(createRes);
 
-    const createdId = String((createRes.data as Record<string, unknown>).id ?? '');
-    expect(createdId).toBeTruthy();
-    dbTracker.track(createdId);
+        const createdId = String((createRes.data as Record<string, unknown>).id ?? '');
+        expect(createdId).toBeTruthy();
+        dbTracker.track(createdId);
 
-    // Independent contract & metadata assertions run softly in a single pass.
-    assertDatabaseContractSoft(createRes.data, {
-      id: createdId,
-      parentPageId,
-      title,
-      description,
-      isInline: false,
-      archived: false,
-      inTrash: false,
-      iconEmoji: '📘',
-      coverUrl,
-    });
+        // Independent contract & metadata assertions run softly in a single pass.
+        assertDatabaseContractSoft(createRes.data, {
+          id: createdId,
+          parentPageId,
+          title,
+          description,
+          isInline: false,
+          archived: false,
+          inTrash: false,
+          iconEmoji: '📘',
+          coverUrl,
+        });
 
-    await throttleDatabasesRequest();
-    const getRes = await databasesAPI.getDatabase(createdId);
-    expect(getRes.status).toBe(200);
-    assertDatabaseContractSoft(getRes.data, {
-      id: createdId,
-      parentPageId,
-      title,
-      description,
-      isInline: false,
-      archived: false,
-      inTrash: false,
-      iconEmoji: '📘',
-      coverUrl,
-    });
+        await throttleDatabasesRequest();
+        const getRes = await databasesAPI.getDatabase(createdId);
+        expect(getRes.status).toBe(200);
+        assertDatabaseContractSoft(getRes.data, {
+          id: createdId,
+          parentPageId,
+          title,
+          description,
+          isInline: false,
+          archived: false,
+          inTrash: false,
+          iconEmoji: '📘',
+          coverUrl,
+        });
 
-    await throttleDatabasesRequest();
-    const queryRes = await databasesAPI.queryDatabase(createdId, {});
-    expect(queryRes.status).toBe(200);
-    assertDatabaseQueryListContractSoft(queryRes.data, 0);
+        await throttleDatabasesRequest();
+        const queryRes = await databasesAPI.queryDatabase(createdId, {});
+        expect(queryRes.status).toBe(200);
+        assertDatabaseQueryListContractSoft(queryRes.data, 0);
 
-    await throttleDatabasesRequest();
-    const searchRes = await searchAPI.search({
-      filter: { value: 'data_source', property: 'object' },
-      page_size: 5,
-    });
-    expect(searchRes.status).toBe(200);
-    assertSearchListContractSoft(searchRes.data, 'data_source');
-  });
-
-  it(
-    'TC_DB_CONTRACT_002 - [Contract] [Negative] [P2] Enforce per-status Notion error code enums on Databases and Search',
-    { tags: ['contract', 'negative', 'p2'] },
-    async () => {
-    const missingVersionRes = await databasesAPI.createDatabase(
-      {
-        parent: { type: 'page_id', page_id: parentPageId },
-        initial_data_source: { properties: { Name: { title: {} } } },
-      },
-      { omitNotionVersion: true }
+        await throttleDatabasesRequest();
+        const searchRes = await searchAPI.search({
+          filter: { value: 'data_source', property: 'object' },
+          page_size: 5,
+        });
+        expect(searchRes.status).toBe(200);
+        assertSearchListContractSoft(searchRes.data, 'data_source');
+      }
     );
-    assertStrictDatabaseErrorContract(missingVersionRes, 400, 'missing_version');
 
-    await throttleDatabasesRequest();
-    const unauthorizedRes = await searchAPI.search({}, { authType: 'none' });
-    assertStrictDatabaseErrorContract(unauthorizedRes, 401, 'unauthorized');
+    it(
+      'TC_DB_CONTRACT_002 - [Contract] [Negative] [P2] Enforce per-status Notion error code enums on Databases and Search',
+      { tags: ['contract', 'negative', 'p2'] },
+      async () => {
+        const missingVersionRes = await databasesAPI.createDatabase(
+          {
+            parent: { type: 'page_id', page_id: parentPageId },
+            initial_data_source: { properties: { Name: { title: {} } } },
+          },
+          { omitNotionVersion: true }
+        );
+        assertStrictDatabaseErrorContract(missingVersionRes, 400, 'missing_version');
 
-    await throttleDatabasesRequest();
-    const notFoundRes = await databasesAPI.getDatabase(DataFactory.uuid());
-    assertStrictDatabaseErrorContract(notFoundRes, 404, 'object_not_found');
+        await throttleDatabasesRequest();
+        const unauthorizedRes = await searchAPI.search({}, { authType: 'none' });
+        assertStrictDatabaseErrorContract(unauthorizedRes, 401, 'unauthorized');
 
-    await throttleDatabasesRequest();
-    const invalidJsonRes = await searchAPI.search('{');
-    assertStrictDatabaseErrorContract(invalidJsonRes, 400, 'invalid_json');
-  });
-});
+        await throttleDatabasesRequest();
+        const notFoundRes = await databasesAPI.getDatabase(DataFactory.uuid());
+        assertStrictDatabaseErrorContract(notFoundRes, 404, 'object_not_found');
+
+        await throttleDatabasesRequest();
+        const invalidJsonRes = await searchAPI.search('{');
+        assertStrictDatabaseErrorContract(invalidJsonRes, 400, 'invalid_json');
+      }
+    );
+  }
+);

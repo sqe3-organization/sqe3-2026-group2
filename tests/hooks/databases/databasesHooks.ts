@@ -24,8 +24,7 @@ import {
 export const DATABASES_THROTTLE_MS = 350;
 export const DATABASES_SLA_MS = 10_000;
 export const DEFAULT_DATABASE_COVER_URL =
-  process.env.NOTION_TEST_COVER_URL ||
-  'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
+  process.env.NOTION_TEST_COVER_URL || 'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
 export const UPDATED_DATABASE_COVER_URL =
   process.env.NOTION_TEST_UPDATED_COVER_URL ||
   'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe';
@@ -318,7 +317,9 @@ export function resolveRestrictedNotionToken(
 /**
  * Archives all databases tracked during the suite to clean up the Notion workspace.
  */
-export async function archiveCreatedDatabases(targetIds: string[] = createdDatabaseIds): Promise<void> {
+export async function archiveCreatedDatabases(
+  targetIds: string[] = createdDatabaseIds
+): Promise<void> {
   for (const dbId of targetIds) {
     try {
       await throttleDatabasesRequest();

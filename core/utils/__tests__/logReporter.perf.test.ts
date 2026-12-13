@@ -121,9 +121,21 @@ describe('LogReporter — Performance Metrics', { tags: ['unit'] }, () => {
     fs.writeFileSync(
       legacyLog,
       [
-        JSON.stringify({ level: 20, time: '2026-12-06T10:00:00.000Z', msg: 'Request: GET /v1/databases/1' }),
-        JSON.stringify({ level: 20, time: '2026-12-06T10:00:01.000Z', msg: 'Response: 200 (200ms)' }),
-        JSON.stringify({ level: 20, time: '2026-12-06T10:00:02.000Z', msg: 'Response: 404 (400ms)' }),
+        JSON.stringify({
+          level: 20,
+          time: '2026-12-06T10:00:00.000Z',
+          msg: 'Request: GET /v1/databases/1',
+        }),
+        JSON.stringify({
+          level: 20,
+          time: '2026-12-06T10:00:01.000Z',
+          msg: 'Response: 200 (200ms)',
+        }),
+        JSON.stringify({
+          level: 20,
+          time: '2026-12-06T10:00:02.000Z',
+          msg: 'Response: 404 (400ms)',
+        }),
       ].join('\n'),
       'utf-8'
     );
