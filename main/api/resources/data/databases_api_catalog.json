@@ -52,7 +52,7 @@
       "description": "Query database rows via its primary data source (replaces legacy /v1/databases/:id/query)",
       "testableStatusCodes": [200, 400, 401, 403, 404],
       "parameters": [
-        "database_id",
+        "data_source_id",
         "Notion-Version",
         "filter",
         "sorts",

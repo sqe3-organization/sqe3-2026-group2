@@ -134,7 +134,9 @@ function extractApiCallInfo(
   function recordMethodCall(epId: string, callExpr: ts.CallExpression, assignedVar?: string) {
     if (assignedVar) varToEndpoint.set(assignedVar, epId);
 
-    if (epId.includes('{database_id}') || epId.includes('data_sources')) {
+    if (epId.includes('data_sources')) {
+      addParamIfKnown(epId, 'data_source_id');
+    } else if (epId.includes('{database_id}')) {
       addParamIfKnown(epId, 'database_id');
     }
 

@@ -3,11 +3,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DataFactory } from '../../../core/utils/dataFactory';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import {
-  archiveCreatedDatabases,
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseErrorContract,
   assertDatabaseIntegrity,
-  createdDatabaseIds,
+  createDatabaseTracker,
+  DEFAULT_DATABASE_COVER_URL,
   extractRichTextPlain,
   normalizeUuid,
   resolveParentPageId,
@@ -16,7 +16,8 @@ import {
 
 const databasesAPI = new DatabasesAPI();
 
-describe('Databases API — POST /databases', () => {
+describe('Databases API — POST /databases', { tags: ['databases'] }, () => {
+  const dbTracker = createDatabaseTracker();
   let parentPageId = '';
 
   beforeAll(async () => {
@@ -28,10 +29,13 @@ describe('Databases API — POST /databases', () => {
   });
 
   afterAll(async () => {
-    await archiveCreatedDatabases();
+    await dbTracker.archiveAll();
   });
 
-  it('TC_DB_POST_001 - [Happy Path] [Smoke] [P1] Create a database with a title and verify persistence via GET', async () => {
+  it(
+    'TC_DB_POST_001 - [Happy Path] [Smoke] [P1] Create a database with a title and verify persistence via GET',
+    { tags: ['happy-path', 'p1'] },
+    async () => {
     const expectedTitle = DataFactory.title('Test DB');
     const body = {
       parent: { type: 'page_id', page_id: parentPageId },
@@ -51,7 +55,7 @@ describe('Databases API — POST /databases', () => {
     });
 
     const createdId = String(created.id);
-    createdDatabaseIds.push(createdId);
+    dbTracker.track(createdId);
     expect(
       Array.isArray(created.data_sources) && created.data_sources.length
     ).toBeGreaterThanOrEqual(1);
@@ -69,7 +73,10 @@ describe('Databases API — POST /databases', () => {
     });
   });
 
-  it('TC_DB_POST_002 - [Happy Path] [Regression] [P2] Create inline database with icon and full-page database with cover preserving metadata integrity', async () => {
+  it(
+    'TC_DB_POST_002 - [Happy Path] [Regression] [P2] Create inline database with icon and full-page database with cover preserving metadata integrity',
+    { tags: ['happy-path', 'p2'] },
+    async () => {
     const inlineTitle = DataFactory.title('Inline Icon DB');
     const inlineBody = {
       parent: { type: 'page_id', page_id: parentPageId },
@@ -92,13 +99,13 @@ describe('Databases API — POST /databases', () => {
       archived: false,
       inTrash: false,
     });
-    createdDatabaseIds.push(String(createdInline.id));
+    dbTracker.track(String(createdInline.id));
     expect(createdInline.icon).toMatchObject({ type: 'emoji', emoji: '📊' });
 
     // Notion enforces that only full-page databases (is_inline: false) support cover images.
     await throttleDatabasesRequest();
     const fullPageTitle = DataFactory.title('FullPage Cover DB');
-    const coverUrl = 'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
+    const coverUrl = DEFAULT_DATABASE_COVER_URL;
     const fullPageBody = {
       parent: { type: 'page_id', page_id: parentPageId },
       title: [{ type: 'text', text: { content: fullPageTitle } }],
@@ -122,7 +129,7 @@ describe('Databases API — POST /databases', () => {
       archived: false,
       inTrash: false,
     });
-    createdDatabaseIds.push(String(createdFullPage.id));
+    dbTracker.track(String(createdFullPage.id));
 
     expect(createdFullPage.icon).toMatchObject({ type: 'emoji', emoji: '🗂️' });
     expect(createdFullPage.cover).toMatchObject({
@@ -131,7 +138,10 @@ describe('Databases API — POST /databases', () => {
     });
   });
 
-  it('TC_DB_POST_003 - [Boundary] [Regression] [P3] Create untitled database with compact 32-char parent UUID', async () => {
+  it(
+    'TC_DB_POST_003 - [Boundary] [Regression] [P3] Create untitled database with compact 32-char parent UUID',
+    { tags: ['boundary', 'p3'] },
+    async () => {
     const compactParentId = normalizeUuid(parentPageId);
     const body = {
       parent: { type: 'page_id', page_id: compactParentId },
@@ -148,12 +158,15 @@ describe('Databases API — POST /databases', () => {
       archived: false,
       inTrash: false,
     });
-    createdDatabaseIds.push(String(created.id));
+    dbTracker.track(String(created.id));
     // Notion now names an untitled database "New database" instead of returning an empty title
     expect(['', 'New database']).toContain(extractRichTextPlain(created.title));
   });
 
-  it('TC_DB_POST_004 - [Negative] [Regression] [P1] Reject creation without Authorization header (401 unauthorized)', async () => {
+  it(
+    'TC_DB_POST_004 - [Negative] [Regression] [P1] Reject creation without Authorization header (401 unauthorized)',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.createDatabase(
       {
         parent: { type: 'page_id', page_id: parentPageId },
@@ -165,7 +178,10 @@ describe('Databases API — POST /databases', () => {
     assertDatabaseErrorContract(response, 401, 'unauthorized');
   });
 
-  it('TC_DB_POST_005 - [Negative] [Regression] [P1] Reject creation without Notion-Version header (400 missing_version)', async () => {
+  it(
+    'TC_DB_POST_005 - [Negative] [Regression] [P1] Reject creation without Notion-Version header (400 missing_version)',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.createDatabase(
       {
         parent: { type: 'page_id', page_id: parentPageId },
@@ -177,12 +193,18 @@ describe('Databases API — POST /databases', () => {
     assertDatabaseErrorContract(response, 400, 'missing_version');
   });
 
-  it('TC_DB_POST_006 - [Negative] [Regression] [P1] Reject malformed JSON body (400 invalid_json)', async () => {
+  it(
+    'TC_DB_POST_006 - [Negative] [Regression] [P1] Reject malformed JSON body (400 invalid_json)',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.createDatabase('{');
     assertDatabaseErrorContract(response, 400, 'invalid_json');
   });
 
-  it('TC_DB_POST_007 - [Negative] [Regression] [P1] Reject creation with missing parent (400 validation_error)', async () => {
+  it(
+    'TC_DB_POST_007 - [Negative] [Regression] [P1] Reject creation with missing parent (400 validation_error)',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.createDatabase({
       title: [{ type: 'text', text: { content: 'No parent DB' } }],
       initial_data_source: { properties: { Name: { title: {} } } },
@@ -191,7 +213,10 @@ describe('Databases API — POST /databases', () => {
     assertDatabaseErrorContract(response, 400, 'validation_error');
   });
 
-  it('TC_DB_POST_008 - [Negative] [Regression] [P1] Reject creation with invalid parent UUID (400 validation_error)', async () => {
+  it(
+    'TC_DB_POST_008 - [Negative] [Regression] [P1] Reject creation with invalid parent UUID (400 validation_error)',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.createDatabase({
       parent: { type: 'page_id', page_id: 'not-a-valid-uuid' },
       title: [{ type: 'text', text: { content: DataFactory.title('Bad Parent DB') } }],
@@ -201,7 +226,10 @@ describe('Databases API — POST /databases', () => {
     assertDatabaseErrorContract(response, 400, 'validation_error');
   });
 
-  it('TC_DB_POST_009 - [Negative] [Regression] [P2] Return 404 object_not_found for nonexistent parent UUID', async () => {
+  it(
+    'TC_DB_POST_009 - [Negative] [Regression] [P2] Return 404 object_not_found for nonexistent parent UUID',
+    { tags: ['negative', 'p2'] },
+    async () => {
     const response = await databasesAPI.createDatabase({
       parent: { type: 'page_id', page_id: '00000000-0000-0000-0000-000000000000' },
       title: [{ type: 'text', text: { content: DataFactory.title('Missing Parent DB') } }],

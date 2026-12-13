@@ -23,6 +23,42 @@ import {
 
 export const DATABASES_THROTTLE_MS = 350;
 export const DATABASES_SLA_MS = 10_000;
+export const DEFAULT_DATABASE_COVER_URL =
+  process.env.NOTION_TEST_COVER_URL ||
+  'https://images.unsplash.com/photo-1551288049-bebda4e38f71';
+export const UPDATED_DATABASE_COVER_URL =
+  process.env.NOTION_TEST_UPDATED_COVER_URL ||
+  'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe';
+
+export interface SearchPollingConfig {
+  timeoutMs: number;
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+}
+
+function parsePositiveIntEnv(key: string, fallback: number): number {
+  const raw = (process.env[key] ?? '').trim();
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function resolveSearchPollingConfig(): SearchPollingConfig {
+  return {
+    timeoutMs: parsePositiveIntEnv('SEARCH_INDEX_TIMEOUT_MS', 90_000),
+    maxAttempts: parsePositiveIntEnv('SEARCH_POLL_MAX_ATTEMPTS', 10),
+    baseDelayMs: parsePositiveIntEnv('SEARCH_POLL_BASE_MS', 1_500),
+    maxDelayMs: parsePositiveIntEnv('SEARCH_POLL_MAX_DELAY_MS', 6_000),
+  };
+}
+
+export interface DatabaseTracker {
+  ids: string[];
+  track(databaseId: string): void;
+  untrack(databaseId: string): void;
+  archiveAll(): Promise<void>;
+}
 
 const PLACEHOLDER_IDS = new Set([
   '',
@@ -33,7 +69,32 @@ const PLACEHOLDER_IDS = new Set([
 
 const databasesAPI = new DatabasesAPI();
 
-/** IDs created during the test run, archived in afterAll. */
+/**
+ * Creates a suite-scoped tracker for created database IDs so cleanup stays isolated per suite.
+ */
+export function createDatabaseTracker(): DatabaseTracker {
+  const ids: string[] = [];
+
+  return {
+    ids,
+    track(databaseId: string): void {
+      if (databaseId && !ids.includes(databaseId)) {
+        ids.push(databaseId);
+      }
+    },
+    untrack(databaseId: string): void {
+      const idx = ids.indexOf(databaseId);
+      if (idx !== -1) {
+        ids.splice(idx, 1);
+      }
+    },
+    async archiveAll(): Promise<void> {
+      await archiveCreatedDatabases(ids);
+    },
+  };
+}
+
+/** @deprecated Prefer createDatabaseTracker() for suite-scoped isolation. */
 export const createdDatabaseIds: string[] = [];
 
 export interface InvalidDatabaseIdCase {
@@ -165,7 +226,8 @@ export async function resolveParentPageId(): Promise<string> {
  */
 export async function createDatabaseFixture(
   parentPageId: string,
-  options: CreateDatabaseFixtureOptions = {}
+  options: CreateDatabaseFixtureOptions = {},
+  tracker?: DatabaseTracker
 ): Promise<DatabaseFixtureResult> {
   const title = options.title ?? DataFactory.title('Test DB');
   const properties = options.properties ?? { Name: { title: {} } };
@@ -197,7 +259,11 @@ export async function createDatabaseFixture(
 
   const data = response.data as Record<string, unknown>;
   const databaseId = String(data.id);
-  createdDatabaseIds.push(databaseId);
+  if (tracker) {
+    tracker.track(databaseId);
+  } else {
+    createdDatabaseIds.push(databaseId);
+  }
   Logger.info(`[DatabasesHooks] Created test database: ${databaseId}`);
 
   return { id: databaseId, title, data, response };
@@ -206,8 +272,11 @@ export async function createDatabaseFixture(
 /**
  * Creates a minimal inline database inside the given parent page and returns its ID.
  */
-export async function createTestDatabase(parentPageId: string): Promise<string> {
-  const fixture = await createDatabaseFixture(parentPageId);
+export async function createTestDatabase(
+  parentPageId: string,
+  tracker?: DatabaseTracker
+): Promise<string> {
+  const fixture = await createDatabaseFixture(parentPageId, {}, tracker);
   return fixture.id;
 }
 
@@ -249,8 +318,8 @@ export function resolveRestrictedNotionToken(
 /**
  * Archives all databases tracked during the suite to clean up the Notion workspace.
  */
-export async function archiveCreatedDatabases(): Promise<void> {
-  for (const dbId of createdDatabaseIds) {
+export async function archiveCreatedDatabases(targetIds: string[] = createdDatabaseIds): Promise<void> {
+  for (const dbId of targetIds) {
     try {
       await throttleDatabasesRequest();
       const res = await databasesAPI.updateDatabase(dbId, { in_trash: true });
@@ -263,7 +332,7 @@ export async function archiveCreatedDatabases(): Promise<void> {
       Logger.warn(`[DatabasesHooks] Could not archive database ${dbId}`, err);
     }
   }
-  createdDatabaseIds.length = 0;
+  targetIds.length = 0;
 }
 
 /**

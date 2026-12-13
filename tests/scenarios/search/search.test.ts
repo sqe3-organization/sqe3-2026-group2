@@ -9,20 +9,22 @@ import {
   UUIDv4Regex,
 } from '../../../main/api/resources/schemas/databasesSchemas';
 import {
-  archiveCreatedDatabases,
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseErrorContract,
   assertDatabaseIntegrity,
-  createdDatabaseIds,
   createDatabaseFixture,
+  createDatabaseTracker,
   resolveParentPageId,
+  resolveSearchPollingConfig,
   throttleDatabasesRequest,
 } from '../../hooks/databases/databasesHooks';
 
 const searchAPI = new SearchAPI();
 const databasesAPI = new DatabasesAPI();
+const searchPollingConfig = resolveSearchPollingConfig();
 
-describe('Search API — POST /search', () => {
+describe('Search API — POST /search', { tags: ['search'] }, () => {
+  const dbTracker = createDatabaseTracker();
   let parentPageId = '';
 
   beforeAll(async () => {
@@ -34,10 +36,13 @@ describe('Search API — POST /search', () => {
   });
 
   afterAll(async () => {
-    await archiveCreatedDatabases();
+    await dbTracker.archiveAll();
   });
 
-  it('TC_SEARCH_001 - [Happy Path] [Smoke] [P1] Search with empty body returns 200 and valid paginated list', async () => {
+  it(
+    'TC_SEARCH_001 - [Happy Path] [Smoke] [P1] Search with empty body returns 200 and valid paginated list',
+    { tags: ['happy-path', 'p1'] },
+    async () => {
     const response = await searchAPI.search({});
 
     expect(response.status).toBe(200);
@@ -50,7 +55,10 @@ describe('Search API — POST /search', () => {
     }
   });
 
-  it('TC_SEARCH_002 - [Happy Path] [Regression] [P1] Search filtered by page returns only page objects', async () => {
+  it(
+    'TC_SEARCH_002 - [Happy Path] [Regression] [P1] Search filtered by page returns only page objects',
+    { tags: ['happy-path', 'p1'] },
+    async () => {
     const response = await searchAPI.search({
       filter: { value: 'page', property: 'object' },
     });
@@ -65,7 +73,10 @@ describe('Search API — POST /search', () => {
     }
   });
 
-  it('TC_SEARCH_003 - [Happy Path] [Regression] [P1] Search filtered by data_source (2025-09-03) excludes page objects', async () => {
+  it(
+    'TC_SEARCH_003 - [Happy Path] [Regression] [P1] Search filtered by data_source (2025-09-03) excludes page objects',
+    { tags: ['happy-path', 'p1'] },
+    async () => {
     const response = await searchAPI.search({
       filter: { value: 'data_source', property: 'object' },
     });
@@ -81,7 +92,10 @@ describe('Search API — POST /search', () => {
     }
   });
 
-  it('TC_SEARCH_004 - [Happy Path] [Regression] [P2] Sort descending and ascending by last_edited_time preserves timestamp order', async () => {
+  it(
+    'TC_SEARCH_004 - [Happy Path] [Regression] [P2] Sort descending and ascending by last_edited_time preserves timestamp order',
+    { tags: ['happy-path', 'p2'] },
+    async () => {
     const descRes = await searchAPI.search({
       sort: { direction: 'descending', timestamp: 'last_edited_time' },
       page_size: 10,
@@ -114,7 +128,10 @@ describe('Search API — POST /search', () => {
     }
   });
 
-  it('TC_SEARCH_005 - [Boundary] [Regression] [P2] Pagination with page_size=1 and start_cursor yields non-overlapping IDs', async () => {
+  it(
+    'TC_SEARCH_005 - [Boundary] [Regression] [P2] Pagination with page_size=1 and start_cursor yields non-overlapping IDs',
+    { tags: ['boundary', 'p2'] },
+    async () => {
     const page1Res = await searchAPI.search({ page_size: 1 });
 
     expect(page1Res.status).toBe(200);
@@ -140,7 +157,10 @@ describe('Search API — POST /search', () => {
     }
   });
 
-  it('TC_SEARCH_006 - [Boundary] [Regression] [P3] Nonexistent query returns empty results and Unicode query executes safely', async () => {
+  it(
+    'TC_SEARCH_006 - [Boundary] [Regression] [P3] Nonexistent query returns empty results and Unicode query executes safely',
+    { tags: ['boundary', 'p3'] },
+    async () => {
     const missingToken = `zzz_nonexistent_query_${DataFactory.text(10)}`;
     const emptyRes = await searchAPI.search({ query: missingToken });
 
@@ -161,45 +181,73 @@ describe('Search API — POST /search', () => {
     SchemaValidator.assertValid(SearchListSchema, unicodeRes.data);
   });
 
-  it('TC_SEARCH_007 - [Negative] [Regression] [P1] Reject missing Authorization (401) and missing Notion-Version (400)', async () => {
-    const unauthRes = await searchAPI.search({}, { authType: 'none' });
-    assertDatabaseErrorContract(unauthRes, 401, 'unauthorized');
+  it(
+    'TC_SEARCH_007 - [Negative] [Regression] [P1] Reject missing Authorization header (401 unauthorized)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const unauthRes = await searchAPI.search({}, { authType: 'none' });
+      assertDatabaseErrorContract(unauthRes, 401, 'unauthorized');
+    }
+  );
 
-    await throttleDatabasesRequest();
-    const noVersionRes = await searchAPI.search({}, { omitNotionVersion: true });
-    assertDatabaseErrorContract(noVersionRes, 400, 'missing_version');
-  });
+  it(
+    'TC_SEARCH_007 - [Negative] [Regression] [P1] Reject missing Notion-Version header (400 missing_version)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const noVersionRes = await searchAPI.search({}, { omitNotionVersion: true });
+      assertDatabaseErrorContract(noVersionRes, 400, 'missing_version');
+    }
+  );
 
-  it('TC_SEARCH_008 - [Negative] [Regression] [P1] Reject malformed JSON, invalid sort direction, invalid filter and invalid cursor', async () => {
-    const rawJsonRes = await searchAPI.search('{');
-    assertDatabaseErrorContract(rawJsonRes, 400, 'invalid_json');
+  it(
+    'TC_SEARCH_008 - [Negative] [Regression] [P1] Reject malformed JSON body (400 invalid_json)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const rawJsonRes = await searchAPI.search('{');
+      assertDatabaseErrorContract(rawJsonRes, 400, 'invalid_json');
+    }
+  );
 
-    await throttleDatabasesRequest();
-    const invalidSortRes = await searchAPI.search({
-      sort: { direction: 'invalid_dir', timestamp: 'last_edited_time' },
-    });
-    expect([400, 422]).toContain(invalidSortRes.status);
-    assertDatabaseErrorContract(invalidSortRes, invalidSortRes.status);
+  it(
+    'TC_SEARCH_008 - [Negative] [Regression] [P1] Reject invalid sort direction (400/422)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const invalidSortRes = await searchAPI.search({
+        sort: { direction: 'invalid_dir', timestamp: 'last_edited_time' },
+      });
+      expect([400, 422]).toContain(invalidSortRes.status);
+      assertDatabaseErrorContract(invalidSortRes, invalidSortRes.status);
+    }
+  );
 
-    await throttleDatabasesRequest();
-    const invalidFilterRes = await searchAPI.search({
-      filter: { value: 'user', property: 'object' },
-    });
-    assertDatabaseErrorContract(invalidFilterRes, 400, 'validation_error');
+  it(
+    'TC_SEARCH_008 - [Negative] [Regression] [P1] Reject invalid filter object value (400 validation_error)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const invalidFilterRes = await searchAPI.search({
+        filter: { value: 'user', property: 'object' },
+      });
+      assertDatabaseErrorContract(invalidFilterRes, 400, 'validation_error');
+    }
+  );
 
-    await throttleDatabasesRequest();
-    const invalidCursorRes = await searchAPI.search({
-      start_cursor: 'invalid_cursor_token',
-    });
-    assertDatabaseErrorContract(invalidCursorRes, 400, 'validation_error');
-  });
+  it(
+    'TC_SEARCH_008 - [Negative] [Regression] [P1] Reject invalid start_cursor token (400 validation_error)',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const invalidCursorRes = await searchAPI.search({
+        start_cursor: 'invalid_cursor_token',
+      });
+      assertDatabaseErrorContract(invalidCursorRes, 400, 'validation_error');
+    }
+  );
 
   it(
     'TC_SEARCH_009 - [E2E] [Regression] [P2] Create database, discover via Search with polling, and verify trash lifecycle',
-    { timeout: 90_000 },
+    { tags: ['e2e', 'p2'], timeout: searchPollingConfig.timeoutMs },
     async () => {
       const uniqueTitle = DataFactory.title('E2E Search DB');
-      const fixture = await createDatabaseFixture(parentPageId, { title: uniqueTitle });
+      const fixture = await createDatabaseFixture(parentPageId, { title: uniqueTitle }, dbTracker);
       const dataSources = Array.isArray(fixture.data.data_sources)
         ? (fixture.data.data_sources as Array<Record<string, unknown>>)
         : [];
@@ -207,10 +255,13 @@ describe('Search API — POST /search', () => {
         dataSources.length > 0 && typeof dataSources[0].id === 'string' ? dataSources[0].id : null;
 
       let discovered = false;
-      // The search index is eventually consistent and a new database can take more than 20 s to
-      // appear, so the polling waits up to ~45 s (10 attempts, 1.5 s growing to 6 s)
-      for (let attempt = 0; attempt < 10; attempt += 1) {
-        await throttleDatabasesRequest(Math.min(1_500 + attempt * 500, 6_000));
+      // The search index is eventually consistent; polling counts and delays are configurable via env.
+      for (let attempt = 0; attempt < searchPollingConfig.maxAttempts; attempt += 1) {
+        const delayMs = Math.min(
+          searchPollingConfig.baseDelayMs + attempt * 500,
+          searchPollingConfig.maxDelayMs
+        );
+        await throttleDatabasesRequest(delayMs);
         const searchRes = await searchAPI.search({
           query: uniqueTitle,
           filter: { value: 'data_source', property: 'object' },
@@ -238,10 +289,7 @@ describe('Search API — POST /search', () => {
       const trashRes = await databasesAPI.updateDatabase(fixture.id, { in_trash: true });
       expect(trashRes.status).toBe(200);
       assertDatabaseIntegrity(trashRes.data, { id: fixture.id, inTrash: true });
-      const trackedIdx = createdDatabaseIds.indexOf(fixture.id);
-      if (trackedIdx !== -1) {
-        createdDatabaseIds.splice(trackedIdx, 1);
-      }
+      dbTracker.untrack(fixture.id);
     }
   );
 });

@@ -5,9 +5,10 @@ import { SchemaValidator } from '../../../core/utils/schemaValidator';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { PaginatedListSchema } from '../../../main/api/resources/schemas/databasesSchemas';
 import {
-  archiveCreatedDatabases,
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseErrorContract,
+  assertDatabaseIntegrity,
+  createDatabaseTracker,
   createTestDatabase,
   resolveParentPageId,
   throttleDatabasesRequest,
@@ -15,13 +16,14 @@ import {
 
 const databasesAPI = new DatabasesAPI();
 
-describe('Databases API — POST /databases/:id/query', () => {
+describe('Databases API — POST /data_sources/:data_source_id/query', { tags: ['databases'] }, () => {
+  const dbTracker = createDatabaseTracker();
   let parentPageId = '';
   let testDatabaseId = '';
 
   beforeAll(async () => {
     parentPageId = await resolveParentPageId();
-    testDatabaseId = await createTestDatabase(parentPageId);
+    testDatabaseId = await createTestDatabase(parentPageId, dbTracker);
   });
 
   beforeEach(async () => {
@@ -29,10 +31,13 @@ describe('Databases API — POST /databases/:id/query', () => {
   });
 
   afterAll(async () => {
-    await archiveCreatedDatabases();
+    await dbTracker.archiveAll();
   });
 
-  it('TC_DB_QUERY_001 - [Happy Path] [Smoke] [P1] Query empty database returns 200 with empty paginated list', async () => {
+  it(
+    'TC_DB_QUERY_001 - [Happy Path] [Smoke] [P1] Query empty database returns 200 with empty paginated list',
+    { tags: ['happy-path', 'p1'] },
+    async () => {
     const response = await databasesAPI.queryDatabase(testDatabaseId, {});
 
     expect(response.status).toBe(200);
@@ -45,7 +50,10 @@ describe('Databases API — POST /databases/:id/query', () => {
     expect(list.next_cursor).toBeNull();
   });
 
-  it('TC_DB_QUERY_002 - [Boundary] [Regression] [P2] Query with page_size=1 returns at most 1 result', async () => {
+  it(
+    'TC_DB_QUERY_002 - [Boundary] [Regression] [P2] Query with page_size=1 returns at most 1 result',
+    { tags: ['boundary', 'p2'] },
+    async () => {
     const response = await databasesAPI.queryDatabase(testDatabaseId, { page_size: 1 });
 
     expect(response.status).toBe(200);
@@ -56,12 +64,18 @@ describe('Databases API — POST /databases/:id/query', () => {
     expect(typeof list.has_more).toBe('boolean');
   });
 
-  it('TC_DB_QUERY_003 - [Negative] [Regression] [P1] Query non-existent database returns 404 object_not_found', async () => {
+  it(
+    'TC_DB_QUERY_003 - [Negative] [Regression] [P1] Query non-existent database returns 404 object_not_found',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.queryDatabase(DataFactory.uuid(), {});
     assertDatabaseErrorContract(response, 404, 'object_not_found');
   });
 
-  it('TC_DB_QUERY_004 - [Negative] [Regression] [P1] Query malformed database ID returns 400 validation_error', async () => {
+  it(
+    'TC_DB_QUERY_004 - [Negative] [Regression] [P1] Query malformed database ID returns 400 validation_error',
+    { tags: ['negative', 'p1'] },
+    async () => {
     const response = await databasesAPI.queryDatabase('not-a-valid-uuid', {});
     assertDatabaseErrorContract(response, 400, 'validation_error');
   });
