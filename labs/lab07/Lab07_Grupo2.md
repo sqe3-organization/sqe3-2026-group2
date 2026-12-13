@@ -246,20 +246,46 @@ Peak
 
 | Load Profile | Virtual Users | Duration | Ramp-up | Requests Sent | Avg (ms) | P90 (ms) | P95 (ms) | Max (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Fixed (low) | | | | | | | | | | |
-| Ramp-up (medium) | | | | | | | | | | |
-| Spike (high) | | | | | | | | | | |
-| Peak | | | | | | | | | | |
+| Fixed (low) | 3 | 1 min | - | 448 | 355 | 395 | 445 | 1,019 | 59.15 % | 7.35 |
+| Ramp-up (medium) | 3 | 2 min | 30 s | 659 | 358 | 398 | 483 | 1,043 | 44.92 % | 5.41 |
+| Spike (high) | 5 | 1 min | - | 194 | 376 | 404 | 847 | 1,073 | 6.70 % | 3.19 |
+| Peak | 3 | 2 min | - | 544 | 357 | 403 | 426 | 970 | 33.82 % | 4.50 |
 
-Endpoints included in the collection
+> **Measurement Notes:** `Avg`, `P90`, `P95`, `Throughput`, and `Requests Sent` are taken directly from each Postman Performance summary (`P99` ranged between `904 ms` and `951 ms`). `Max` is the highest single-request latency observed across the 3 endpoints in each run. In this Postman version, `Error %` remained `0.00 %` across all 4 runs (zero network/transport errors), while HTTP `429 Too Many Requests` responses were recorded under `Failure %` (failed status `200` assertions) and are reported in the `Error Rate` column above.
 
-- `METHOD /v1/...`
+**Endpoints included in the collection**
 
-Observations
+- `GET /v1/users/me` (`USERS-01 - Retrieve Bot User`)
+- `GET /v1/users?page_size=10` (`USERS-02 - List All Users`)
+- `GET /v1/users/{user_id}` (`USERS-03 - Retrieve User by ID`)
 
-- _TODO_
+> **OAuth exclusion rationale:** OAuth endpoints were intentionally excluded from the load loop: `POST /v1/oauth/token` consumes single-use authorization codes, `POST /v1/oauth/revoke` mutates/invalidates token state mid-run, and `POST /v1/oauth/introspect` requires active public OAuth client credentials (including it in a preliminary run produced `100 %` `401 invalid_client` failures unrelated to performance, so it was removed to isolate pure rate-limit behavior).
 
-![Load test - gabrielguaman](caps/gabrielguaman/load_test_01.png)
+**Observations**
+
+- **Response time stability:** Global average latency remained tightly clustered between **355 ms and 376 ms** across all 4 profiles (`P90`: **395–404 ms**), showing no server-side latency degradation as load increased. The highest P95 (**847 ms**) and Max (**1,073 ms**) occurred during the **Spike** burst (`5 VUs`).
+- **Per-endpoint latency pattern:** `GET /v1/users/me` (`USERS-01`) was consistently the slowest endpoint on average (**390–437 ms**), followed by `GET /v1/users/{user_id}` (**344–353 ms**), while `GET /v1/users?page_size=10` (`USERS-02`) was the fastest (**327–338 ms**).
+- **Exact convergence on Notion's ~3 req/s rate limit:** Multiplying throughput by the success ratio (`Throughput × (1 - Failure %)`) yields an effective successful rate of **3.00 req/s** in Fixed (`7.35 × 40.85%`), **2.98 req/s** in Ramp-up (`5.41 × 55.08%`), **2.98 req/s** in Spike (`3.19 × 93.30%`), and **2.98 req/s** in Peak (`4.50 × 66.18%`). Failure rate scaled directly with attempted throughput above the `3 req/s` ceiling.
+- **Shared integration quota & burst window:** Within each run, all three endpoints exhibited nearly identical failure rates (`58.67–59.73 %` Fixed, `44.55–45.41 %` Ramp-up, `6.15–7.69 %` Spike, `33.15–34.81 %` Peak), confirming that the rate limit is enforced per integration token rather than per endpoint. In the `Fixed` run (`Tests` tab), requests succeeded during an initial burst window of ~27 seconds (`22:09:23` to `22:09:50`) before sustained `429` rejections persisted across all 3 VUs.
+- **Zero data collisions:** Because all three `Users` endpoints are strictly read-only (`GET`) and `bot_user_id` is pre-populated in the environment, no `400` or `404` cross-VU data collisions occurred—every failure was purely attributable to Notion's external rate limit.
+
+**Load test results (screenshots)**
+
+Fixed (low)
+
+![Load test - gabrielguaman - Fixed](caps/gabrielguaman/load_test_01.png)
+
+Ramp-up (medium)
+
+![Load test - gabrielguaman - Ramp-up](caps/gabrielguaman/load_test_02.png)
+
+Spike (high)
+
+![Load test - gabrielguaman - Spike](caps/gabrielguaman/load_test_03.png)
+
+Peak
+
+![Load test - gabrielguaman - Peak](caps/gabrielguaman/load_test_04.png)
 
 
 ---
@@ -671,7 +697,7 @@ _TODO_
 
 | Team Member | Lab 07 Contributions & Implemented Scope | Section / Item Worked On | Additional Comments & Status |
 |---|---|---|---|
-| **Gabriel Marcos Guaman Ortuño** | | | |
+| **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. | Activity 1.1 (`1.1.2` Users & OAuth scope) | Activity 1.1 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | | | |
 | **Sebastián Pereyra** | | | |
