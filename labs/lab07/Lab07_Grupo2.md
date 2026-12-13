@@ -450,7 +450,7 @@ The main comparison is between the two applications under test, the **Notion API
 | Application | Role | Hosting | VUs | Avg (ms) | P95 (ms) | Error Rate | Max Throughput (req/s) | Rate-Limit Model |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | **Notion API** | **Application under test (Group 2)** | **Cloud** | **3–5** | **353–498** | **426–1,016** | **0–66.03 %** | **7.48** | **~3 req/s per integration token** |
-| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–488** | **205–812** | **0–97.40 %** | **53.00** | **Complexity budget per minute** |
+| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–488** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
 | Local App | Reference baseline (Other Team) | Local | 1–20 | 3–8 | 5–19 | 0 % (86.70 % with `RATE_LIMIT=20`) | 234.60 | None by default, own middleware optional |
 | DummyJSON | Reference baseline (Other Team) | Cloud | 1–20 | 174–219 | 181–338 | 0–23.40 % | 60.30 | Light public throttling |
 
@@ -477,17 +477,33 @@ The main comparison is between the two applications under test, the **Notion API
 
 #### 2.1.3 Other Team - monday.com GraphQL API (Application Under Test, Cloud)
 
-| Scenario | Run | Load Profile | VUs | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
+Postman load runs grouped by module. "General reads" are read-only queries that return the general data of an object. "Items" queries return the name of an item, the group it belongs to and its column values.
+
+| Module | Run | Load Profile | VUs | Avg (ms) | P95 (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---:|---:|---:|---:|---:|
-| **Reads** | `mon-read-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 243 | 293 | 0.00 % | 19.40 |
+| **General reads** | `mon-read-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 284 | 426 | 0.60 % (1 `ECONNRESET`) | 2.70 |
+| | `mon-read-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 243 | 293 | 0.00 % | 19.40 |
 | | `mon-read-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 244 | 312 | 0.00 % | 14.90 |
-| **E2E Items** | `items-fixed-1` (Dec 12) | Fixed (1 min) | 1 | 488 | 769 | 0.00 % | 1.80 |
+| **Items** | `items-fixed-1` (Dec 12) | Fixed (1 min) | 1 | 488 | 769 | 0.00 % | 1.80 |
 | | `items-fixed-5` (Dec 12) | Fixed (2 min) | 5 | 298 | 732 | 46.80 % | 13.90 |
 | | `items-fixed-10` (Dec 12) | Fixed (1 min) | 10 | 150 | 565 | 85.70 % | 53.00 |
 | | `items-ramp-10` (Dec 12) | Ramp-up (2 min) | 1–10 | 184 | 651 | 77.00 % | 29.30 |
 | | `items-spike-20` (Dec 12) | Spike (2 min) | 2–20 | 475 | 776 | 0.00 % | 7.10 |
-| **E2E Column Values** | `colval-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 281 | 812 | 73.70 % | 2.80 |
+| **Column Values** | `colval-fixed-1` (Dec 10) | Fixed (1 min) | 1 | 281 | 812 | 73.70 % | 2.80 |
 | | `colval-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 182 | 205 | 97.40 % | 24.80 |
+| | `colval-ramp-10` (Dec 10) | Ramp-up (2 min) | 1–10 | 188 | 229 | 98.00 % | 31.40 |
+| | `colval-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 211 | 329 | 97.10 % | 16.50 |
+
+Response time per operation (Jest performance tests of the Other Team, 30 requests with 3 in parallel)
+
+| Module | Operation | P95 (ms) | Error Rate | Notes |
+|---|---|---:|---:|---|
+| **General reads** | `me` | 3,111 | 0 % | Above its 2,500 ms threshold (test failed), cold start max 4,608 ms |
+| | `boards` | 1,368 | 0 % | |
+| | `schemaTypes` | 775 | 0 % | |
+| **Items** | `itemById` | 223 | 0 % | 215 ms with 60 requests, 10 in parallel |
+| | `itemDetails` | 311 | 0 % | 330 ms with 60 requests, 10 in parallel |
+| | `boardItemsPage` (board with 20 items) | 1,026 | 0 % | 890 ms with 60 requests, 10 in parallel |
 
 #### 2.1.4 Other Team - Reference Baselines (Local App and DummyJSON)
 
@@ -619,6 +635,7 @@ Although `GET /v1/users/me` returns a single `0.38 KB` (`389 B`) bot-user JSON o
 #### 2.3.2 Differences
 
 - **Comparability of the runs:** The two teams did not run equivalent tests. The other team used the **Postman CLI local runner** with **1 to 20 VU** against a local app, DummyJSON and Monday.com, while Group 2 used the **Postman desktop app** with **3 to 5 VU** against Notion, and each module measured a different set of endpoints. The comparison is therefore about behaviour patterns (latency level, throughput ceiling, rate-limit model), not about which application is faster at the same load.
+- **Free plans on both teams:** Both teams ran their tests on the free plan of each platform, without any paid subscription, so the limits measured are the lowest ones each service offers. Notion scales its request limits to the workspace plan ([Notion - Request limits](https://developers.notion.com/reference/request-limits)), and monday.com gives free and trial accounts a smaller per-minute complexity budget (1,000,000 points) than paid plans (10,000,000 points) ([Azure Databricks - monday.com troubleshooting](https://learn.microsoft.com/azure/databricks/ingestion/lakeflow-connect/monday-com-troubleshoot)). With a paid plan, the `429` responses of both APIs would appear later and at a higher load.
 - **Network RTT and TLS overhead:** Local App requests traversed `localhost` loopback in **3–8 ms** Avg (`5–19 ms` P95), whereas cloud requests incurred DNS lookup, TLS termination, edge routing, and WAN round-trip latency—**174–219 ms** Avg on DummyJSON, **243–488 ms** on Monday.com, and **353–498 ms** on Notion API from Bolivia.
 - **Throughput capacity gap:** The Local App achieved **227.5–234.6 req/s** at 10 VU (`197.0 req/s` Ramp 1–20 VU, `0%` errors), compared to **39.7–60.3 req/s** on DummyJSON, **19.4 req/s** on Monday.com reads (dropping to **1.8 req/s** error-free on E2E item mutations), and **~3.0 req/s** effective successful throughput on Notion API.
 - **Rate-limiting architecture:**
