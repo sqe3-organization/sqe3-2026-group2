@@ -1,0 +1,481 @@
+{
+  "info": {
+    "name": "Lab07 Grupo2 - Karen Blocks Load",
+    "description": "Notion API 2025-09-03 - Blocks module load test (1 happy path per endpoint, own Setup/Teardown via pm.sendRequest, per-iteration local variables).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "TC_BLK_APP_LOAD_001 - Append children (PATCH /v1/blocks/{id}/children)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "const base = pm.environment.get('NOTION_BASE_URL');",
+              "const hdr = () => ({",
+              "  'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'),",
+              "  'Notion-Version': pm.environment.get('NOTION_VERSION'),",
+              "  'Content-Type': 'application/json'",
+              "});",
+              "const rt = (t) => [{ type: 'text', text: { content: t } }];",
+              "const para = (t) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });",
+              "const call = (method, path, body, cb) => pm.sendRequest({",
+              "  url: base + '/v1' + path, method: method, header: hdr(),",
+              "  body: body ? { mode: 'raw', raw: JSON.stringify(body) } : undefined",
+              "}, cb);",
+              "",
+              "// SETUP: isolated container per iteration (local variables, never shared between VUs)",
+              "call('PATCH', '/blocks/' + pm.environment.get('PARENT_PAGE_ID') + '/children', {",
+              "  children: [{ object: 'block', type: 'toggle', toggle: { rich_text: rt('LOAD Blocks Container ' + Date.now() + '-' + Math.floor(Math.random()*1e6)) } }]",
+              "}, (err, res) => {",
+              "  if (err || res.code !== 200) { console.warn('SETUP container failed: ' + (res ? res.code : err)); return; }",
+              "  const containerId = res.json().results[0].id;",
+              "  pm.variables.set('container_id', containerId);",
+              "  pm.variables.set('block_id', containerId);",
+              "  ",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test('Status is 200 (429 = rate limit)', () => pm.response.to.have.status(200));",
+              "pm.test('Response time < 2000 ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+              "pm.test('Returns 1 appended paragraph', () => { const j = pm.response.json(); pm.expect(j.object).to.eql('list'); pm.expect(j.results).to.have.lengthOf(1); pm.expect(j.results[0].type).to.eql('paragraph'); });",
+              "",
+              "// TEARDOWN: trash the container (cascades to its children)",
+              "const cid = pm.variables.get('container_id');",
+              "if (cid) {",
+              "  pm.sendRequest({",
+              "    url: pm.environment.get('NOTION_BASE_URL') + '/v1/blocks/' + cid, method: 'DELETE',",
+              "    header: { 'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'), 'Notion-Version': pm.environment.get('NOTION_VERSION') }",
+              "  }, (e, r) => { if (e || r.code !== 200) console.warn('TEARDOWN failed: ' + (r ? r.code : e)); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"children\": [\n    {\n      \"object\": \"block\",\n      \"type\": \"paragraph\",\n      \"paragraph\": {\n        \"rich_text\": [\n          {\n            \"type\": \"text\",\n            \"text\": {\n              \"content\": \"Load test paragraph\"\n            }\n          }\n        ]\n      }\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{NOTION_BASE_URL}}/v1/blocks/{{container_id}}/children",
+          "host": [
+            "{{NOTION_BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "blocks",
+            "{{container_id}}",
+            "children"
+          ]
+        }
+      }
+    },
+    {
+      "name": "TC_BLK_GET_LOAD_001 - Retrieve a block (GET /v1/blocks/{id})",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "const base = pm.environment.get('NOTION_BASE_URL');",
+              "const hdr = () => ({",
+              "  'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'),",
+              "  'Notion-Version': pm.environment.get('NOTION_VERSION'),",
+              "  'Content-Type': 'application/json'",
+              "});",
+              "const rt = (t) => [{ type: 'text', text: { content: t } }];",
+              "const para = (t) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });",
+              "const call = (method, path, body, cb) => pm.sendRequest({",
+              "  url: base + '/v1' + path, method: method, header: hdr(),",
+              "  body: body ? { mode: 'raw', raw: JSON.stringify(body) } : undefined",
+              "}, cb);",
+              "",
+              "// SETUP: isolated container per iteration (local variables, never shared between VUs)",
+              "call('PATCH', '/blocks/' + pm.environment.get('PARENT_PAGE_ID') + '/children', {",
+              "  children: [{ object: 'block', type: 'toggle', toggle: { rich_text: rt('LOAD Blocks Container ' + Date.now() + '-' + Math.floor(Math.random()*1e6)) } }]",
+              "}, (err, res) => {",
+              "  if (err || res.code !== 200) { console.warn('SETUP container failed: ' + (res ? res.code : err)); return; }",
+              "  const containerId = res.json().results[0].id;",
+              "  pm.variables.set('container_id', containerId);",
+              "  pm.variables.set('block_id', containerId);",
+              "  ",
+              "  call('PATCH', '/blocks/' + containerId + '/children', { children: [para('Seed paragraph LOAD')] }, (e2, r2) => {",
+              "    if (e2 || r2.code !== 200) { console.warn('SETUP seed failed: ' + (r2 ? r2.code : e2)); return; }",
+              "    pm.variables.set('block_id', r2.json().results[0].id);",
+              "  });",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test('Status is 200 (429 = rate limit)', () => pm.response.to.have.status(200));",
+              "pm.test('Response time < 2000 ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+              "pm.test('Block object returned', () => { const j = pm.response.json(); pm.expect(j.object).to.eql('block'); pm.expect(j.type).to.eql('paragraph'); pm.expect(j.in_trash).to.eql(false); });",
+              "",
+              "// TEARDOWN: trash the container (cascades to its children)",
+              "const cid = pm.variables.get('container_id');",
+              "if (cid) {",
+              "  pm.sendRequest({",
+              "    url: pm.environment.get('NOTION_BASE_URL') + '/v1/blocks/' + cid, method: 'DELETE',",
+              "    header: { 'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'), 'Notion-Version': pm.environment.get('NOTION_VERSION') }",
+              "  }, (e, r) => { if (e || r.code !== 200) console.warn('TEARDOWN failed: ' + (r ? r.code : e)); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{NOTION_BASE_URL}}/v1/blocks/{{block_id}}",
+          "host": [
+            "{{NOTION_BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "blocks",
+            "{{block_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "TC_BLK_CHL_LOAD_001 - Retrieve block children (GET /v1/blocks/{id}/children)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "const base = pm.environment.get('NOTION_BASE_URL');",
+              "const hdr = () => ({",
+              "  'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'),",
+              "  'Notion-Version': pm.environment.get('NOTION_VERSION'),",
+              "  'Content-Type': 'application/json'",
+              "});",
+              "const rt = (t) => [{ type: 'text', text: { content: t } }];",
+              "const para = (t) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });",
+              "const call = (method, path, body, cb) => pm.sendRequest({",
+              "  url: base + '/v1' + path, method: method, header: hdr(),",
+              "  body: body ? { mode: 'raw', raw: JSON.stringify(body) } : undefined",
+              "}, cb);",
+              "",
+              "// SETUP: isolated container per iteration (local variables, never shared between VUs)",
+              "call('PATCH', '/blocks/' + pm.environment.get('PARENT_PAGE_ID') + '/children', {",
+              "  children: [{ object: 'block', type: 'toggle', toggle: { rich_text: rt('LOAD Blocks Container ' + Date.now() + '-' + Math.floor(Math.random()*1e6)) } }]",
+              "}, (err, res) => {",
+              "  if (err || res.code !== 200) { console.warn('SETUP container failed: ' + (res ? res.code : err)); return; }",
+              "  const containerId = res.json().results[0].id;",
+              "  pm.variables.set('container_id', containerId);",
+              "  pm.variables.set('block_id', containerId);",
+              "  ",
+              "  call('PATCH', '/blocks/' + containerId + '/children', { children: [para('Seed 1'), para('Seed 2'), para('Seed 3')] }, (e2, r2) => {",
+              "    if (e2 || r2.code !== 200) { console.warn('SETUP seed failed: ' + (r2 ? r2.code : e2)); return; }",
+              "    pm.variables.set('block_id', r2.json().results[0].id);",
+              "  });",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test('Status is 200 (429 = rate limit)', () => pm.response.to.have.status(200));",
+              "pm.test('Response time < 2000 ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+              "pm.test('List with 3 children', () => { const j = pm.response.json(); pm.expect(j.object).to.eql('list'); pm.expect(j.results).to.have.lengthOf(3); pm.expect(j.has_more).to.eql(false); });",
+              "",
+              "// TEARDOWN: trash the container (cascades to its children)",
+              "const cid = pm.variables.get('container_id');",
+              "if (cid) {",
+              "  pm.sendRequest({",
+              "    url: pm.environment.get('NOTION_BASE_URL') + '/v1/blocks/' + cid, method: 'DELETE',",
+              "    header: { 'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'), 'Notion-Version': pm.environment.get('NOTION_VERSION') }",
+              "  }, (e, r) => { if (e || r.code !== 200) console.warn('TEARDOWN failed: ' + (r ? r.code : e)); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{NOTION_BASE_URL}}/v1/blocks/{{container_id}}/children?page_size=10",
+          "host": [
+            "{{NOTION_BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "blocks",
+            "{{container_id}}",
+            "children"
+          ],
+          "query": [
+            {
+              "key": "page_size",
+              "value": "10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "TC_BLK_UPD_LOAD_001 - Update a block (PATCH /v1/blocks/{id})",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "const base = pm.environment.get('NOTION_BASE_URL');",
+              "const hdr = () => ({",
+              "  'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'),",
+              "  'Notion-Version': pm.environment.get('NOTION_VERSION'),",
+              "  'Content-Type': 'application/json'",
+              "});",
+              "const rt = (t) => [{ type: 'text', text: { content: t } }];",
+              "const para = (t) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });",
+              "const call = (method, path, body, cb) => pm.sendRequest({",
+              "  url: base + '/v1' + path, method: method, header: hdr(),",
+              "  body: body ? { mode: 'raw', raw: JSON.stringify(body) } : undefined",
+              "}, cb);",
+              "",
+              "// SETUP: isolated container per iteration (local variables, never shared between VUs)",
+              "call('PATCH', '/blocks/' + pm.environment.get('PARENT_PAGE_ID') + '/children', {",
+              "  children: [{ object: 'block', type: 'toggle', toggle: { rich_text: rt('LOAD Blocks Container ' + Date.now() + '-' + Math.floor(Math.random()*1e6)) } }]",
+              "}, (err, res) => {",
+              "  if (err || res.code !== 200) { console.warn('SETUP container failed: ' + (res ? res.code : err)); return; }",
+              "  const containerId = res.json().results[0].id;",
+              "  pm.variables.set('container_id', containerId);",
+              "  pm.variables.set('block_id', containerId);",
+              "  ",
+              "  call('PATCH', '/blocks/' + containerId + '/children', { children: [para('Seed paragraph LOAD')] }, (e2, r2) => {",
+              "    if (e2 || r2.code !== 200) { console.warn('SETUP seed failed: ' + (r2 ? r2.code : e2)); return; }",
+              "    pm.variables.set('block_id', r2.json().results[0].id);",
+              "  });",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test('Status is 200 (429 = rate limit)', () => pm.response.to.have.status(200));",
+              "pm.test('Response time < 2000 ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+              "pm.test('Content updated', () => pm.expect(pm.response.json().paragraph.rich_text[0].text.content).to.eql('Updated by load test'));",
+              "",
+              "// TEARDOWN: trash the container (cascades to its children)",
+              "const cid = pm.variables.get('container_id');",
+              "if (cid) {",
+              "  pm.sendRequest({",
+              "    url: pm.environment.get('NOTION_BASE_URL') + '/v1/blocks/' + cid, method: 'DELETE',",
+              "    header: { 'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'), 'Notion-Version': pm.environment.get('NOTION_VERSION') }",
+              "  }, (e, r) => { if (e || r.code !== 200) console.warn('TEARDOWN failed: ' + (r ? r.code : e)); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"paragraph\": {\n    \"rich_text\": [\n      {\n        \"type\": \"text\",\n        \"text\": {\n          \"content\": \"Updated by load test\"\n        }\n      }\n    ]\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{NOTION_BASE_URL}}/v1/blocks/{{block_id}}",
+          "host": [
+            "{{NOTION_BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "blocks",
+            "{{block_id}}"
+          ]
+        }
+      }
+    },
+    {
+      "name": "TC_BLK_DEL_LOAD_001 - Delete a block (DELETE /v1/blocks/{id})",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "const base = pm.environment.get('NOTION_BASE_URL');",
+              "const hdr = () => ({",
+              "  'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'),",
+              "  'Notion-Version': pm.environment.get('NOTION_VERSION'),",
+              "  'Content-Type': 'application/json'",
+              "});",
+              "const rt = (t) => [{ type: 'text', text: { content: t } }];",
+              "const para = (t) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });",
+              "const call = (method, path, body, cb) => pm.sendRequest({",
+              "  url: base + '/v1' + path, method: method, header: hdr(),",
+              "  body: body ? { mode: 'raw', raw: JSON.stringify(body) } : undefined",
+              "}, cb);",
+              "",
+              "// SETUP: isolated container per iteration (local variables, never shared between VUs)",
+              "call('PATCH', '/blocks/' + pm.environment.get('PARENT_PAGE_ID') + '/children', {",
+              "  children: [{ object: 'block', type: 'toggle', toggle: { rich_text: rt('LOAD Blocks Container ' + Date.now() + '-' + Math.floor(Math.random()*1e6)) } }]",
+              "}, (err, res) => {",
+              "  if (err || res.code !== 200) { console.warn('SETUP container failed: ' + (res ? res.code : err)); return; }",
+              "  const containerId = res.json().results[0].id;",
+              "  pm.variables.set('container_id', containerId);",
+              "  pm.variables.set('block_id', containerId);",
+              "  ",
+              "  call('PATCH', '/blocks/' + containerId + '/children', { children: [para('Seed paragraph LOAD')] }, (e2, r2) => {",
+              "    if (e2 || r2.code !== 200) { console.warn('SETUP seed failed: ' + (r2 ? r2.code : e2)); return; }",
+              "    pm.variables.set('block_id', r2.json().results[0].id);",
+              "  });",
+              "});"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "",
+              "pm.test('Status is 200 (429 = rate limit)', () => pm.response.to.have.status(200));",
+              "pm.test('Response time < 2000 ms', () => pm.expect(pm.response.responseTime).to.be.below(2000));",
+              "pm.test('Block trashed', () => { const j = pm.response.json(); pm.expect(j.in_trash).to.eql(true); pm.expect(j.archived).to.eql(true); });",
+              "",
+              "// TEARDOWN: trash the container (cascades to its children)",
+              "const cid = pm.variables.get('container_id');",
+              "if (cid) {",
+              "  pm.sendRequest({",
+              "    url: pm.environment.get('NOTION_BASE_URL') + '/v1/blocks/' + cid, method: 'DELETE',",
+              "    header: { 'Authorization': 'Bearer ' + pm.environment.get('NOTION_TOKEN'), 'Notion-Version': pm.environment.get('NOTION_VERSION') }",
+              "  }, (e, r) => { if (e || r.code !== 200) console.warn('TEARDOWN failed: ' + (r ? r.code : e)); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{NOTION_BASE_URL}}/v1/blocks/{{block_id}}",
+          "host": [
+            "{{NOTION_BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "blocks",
+            "{{block_id}}"
+          ]
+        }
+      }
+    }
+  ]
+}
