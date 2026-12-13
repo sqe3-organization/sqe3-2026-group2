@@ -162,7 +162,11 @@ function extractApiCallInfo(
     if (!ts.isCallExpression(inner)) return null;
 
     if (ts.isPropertyAccessExpression(inner.expression)) {
-      const ep = endpointByMethod.get(inner.expression.name.text);
+      const methodName = inner.expression.name.text;
+      if (methodName === 'queryDataSource') {
+        return { epId: 'POST /v1/data_sources/{data_source_id}/query', call: inner };
+      }
+      const ep = endpointByMethod.get(methodName);
       if (ep) return { epId: ep.id, call: inner };
     }
     if (ts.isIdentifier(inner.expression) && inner.expression.text === 'createDatabaseFixture') {

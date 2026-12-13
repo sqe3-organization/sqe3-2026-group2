@@ -1,13 +1,18 @@
 // tests/scenarios/databases/databases.query.test.ts
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DataFactory } from '../../../core/utils/dataFactory';
+import { Logger } from '../../../core/utils/logger';
 import { SchemaValidator } from '../../../core/utils/schemaValidator';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
-import { PaginatedListSchema } from '../../../main/api/resources/schemas/databasesSchemas';
+import { PagesAPI } from '../../../main/api/endpoints/pagesAPI';
+import {
+  DatabaseObjectSchema,
+  PaginatedListSchema,
+} from '../../../main/api/resources/schemas/databasesSchemas';
 import {
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseErrorContract,
-  assertDatabaseIntegrity,
+  createDatabaseFixture,
   createDatabaseTracker,
   createTestDatabase,
   resolveParentPageId,
@@ -15,6 +20,7 @@ import {
 } from '../../hooks/databases/databasesHooks';
 
 const databasesAPI = new DatabasesAPI();
+const pagesAPI = new PagesAPI();
 
 describe('Databases API — POST /data_sources/:data_source_id/query', { tags: ['databases'] }, () => {
   const dbTracker = createDatabaseTracker();
@@ -65,18 +71,91 @@ describe('Databases API — POST /data_sources/:data_source_id/query', { tags: [
   });
 
   it(
-    'TC_DB_QUERY_003 - [Negative] [Regression] [P1] Query non-existent database returns 404 object_not_found',
+    'TC_DB_QUERY_003 - [Negative] [Regression] [P1] Query non-existent data source directly returns 404 object_not_found',
     { tags: ['negative', 'p1'] },
     async () => {
-    const response = await databasesAPI.queryDatabase(DataFactory.uuid(), {});
-    assertDatabaseErrorContract(response, 404, 'object_not_found');
-  });
+      const response = await databasesAPI.queryDataSource(DataFactory.uuid(), {});
+      assertDatabaseErrorContract(response, 404, 'object_not_found');
+    }
+  );
 
   it(
-    'TC_DB_QUERY_004 - [Negative] [Regression] [P1] Query malformed database ID returns 400 validation_error',
+    'TC_DB_QUERY_004 - [Negative] [Regression] [P1] Query malformed data source ID directly returns 400 validation_error',
     { tags: ['negative', 'p1'] },
     async () => {
-    const response = await databasesAPI.queryDatabase('not-a-valid-uuid', {});
-    assertDatabaseErrorContract(response, 400, 'validation_error');
-  });
+      const response = await databasesAPI.queryDataSource('not-a-valid-uuid', {});
+      assertDatabaseErrorContract(response, 400, 'validation_error');
+    }
+  );
+
+  it(
+    'TC_DB_QUERY_005 - [Negative] [Regression] [P1] Query data source directly without Authorization returns 401 unauthorized',
+    { tags: ['negative', 'p1'] },
+    async () => {
+      const dbRes = await databasesAPI.getDatabase(testDatabaseId);
+      expect(dbRes.status).toBe(200);
+      const db = SchemaValidator.assertValid(DatabaseObjectSchema, dbRes.data);
+      const dataSourceId = String((db.data_sources?.[0] as { id?: string } | undefined)?.id ?? '');
+      expect(dataSourceId).toBeTruthy();
+
+      await throttleDatabasesRequest();
+      const response = await databasesAPI.queryDataSource(dataSourceId, {}, { authType: 'none' });
+      assertDatabaseErrorContract(response, 401, 'unauthorized');
+    }
+  );
+
+  it(
+    'TC_DB_QUERY_006 - [Boundary] [Regression] [P2] Query data source with 20 seeded rows contrasts response size and latency vs page_size=1',
+    { tags: ['boundary', 'p2'], timeout: 90_000 },
+    async () => {
+      const rowCount = 20;
+      const fixture = await createDatabaseFixture(
+        parentPageId,
+        { title: DataFactory.title('Volume Contrast DB') },
+        dbTracker
+      );
+      const dataSourceId = String(
+        (fixture.data.data_sources as Array<{ id?: string }> | undefined)?.[0]?.id ?? ''
+      );
+      expect(dataSourceId).toBeTruthy();
+
+      for (let i = 1; i <= rowCount; i += 1) {
+        await throttleDatabasesRequest();
+        const rowRes = await pagesAPI.createPage({
+          parent: { type: 'data_source_id', data_source_id: dataSourceId },
+          properties: {
+            Name: { title: [{ text: { content: DataFactory.title(`Row ${i}`) } }] },
+          },
+        });
+        expect(rowRes.status).toBe(200);
+      }
+
+      await throttleDatabasesRequest();
+      const fullRes = await databasesAPI.queryDataSource(dataSourceId, { page_size: 100 });
+      expect(fullRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(fullRes);
+      const fullList = SchemaValidator.assertValid(PaginatedListSchema, fullRes.data);
+      expect(fullList.results).toHaveLength(rowCount);
+
+      await throttleDatabasesRequest();
+      const singleRes = await databasesAPI.queryDataSource(dataSourceId, { page_size: 1 });
+      expect(singleRes.status).toBe(200);
+      assertDatabaseCommonHeadersAndSla(singleRes);
+      const singleList = SchemaValidator.assertValid(PaginatedListSchema, singleRes.data);
+      expect(singleList.results).toHaveLength(1);
+
+      const fullBytes = Buffer.byteLength(JSON.stringify(fullRes.data), 'utf8');
+      const singleBytes = Buffer.byteLength(JSON.stringify(singleRes.data), 'utf8');
+      expect(fullBytes).toBeGreaterThan(singleBytes);
+
+      Logger.info('[TC_DB_QUERY_006] Volume contrast', {
+        fullItems: fullList.results.length,
+        fullKb: Number((fullBytes / 1024).toFixed(2)),
+        fullDurationMs: fullRes.durationMs,
+        singleItems: singleList.results.length,
+        singleKb: Number((singleBytes / 1024).toFixed(2)),
+        singleDurationMs: singleRes.durationMs,
+      });
+    }
+  );
 });

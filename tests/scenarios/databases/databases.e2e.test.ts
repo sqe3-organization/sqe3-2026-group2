@@ -185,6 +185,8 @@ describe('Databases & Search API — End-to-End Flows', { tags: ['databases', 's
       const created = SchemaValidator.assertValid(StrictDatabaseObjectSchema, fixtureRes.data);
       dbTracker.track(created.id);
 
+      const dataSourceId = created.data_sources?.[0]?.id ?? DataFactory.uuid();
+
       // 1) 401 unauthorized across all 5 endpoints
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
@@ -219,7 +221,7 @@ describe('Databases & Search API — End-to-End Flows', { tags: ['databases', 's
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase(created.id, {}, { authType: 'none' }),
+        await databasesAPI.queryDataSource(dataSourceId, {}, { authType: 'none' }),
         401,
         'unauthorized'
       );
@@ -255,7 +257,7 @@ describe('Databases & Search API — End-to-End Flows', { tags: ['databases', 's
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase('bad-uuid', {}),
+        await databasesAPI.queryDataSource('bad-uuid', {}),
         400,
         'validation_error'
       );
@@ -297,7 +299,7 @@ describe('Databases & Search API — End-to-End Flows', { tags: ['databases', 's
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase(ghostId, {}),
+        await databasesAPI.queryDataSource(ghostId, {}),
         404,
         'object_not_found'
       );
