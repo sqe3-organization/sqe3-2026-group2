@@ -129,21 +129,50 @@ Peak
 
 | Load Profile | Virtual Users | Duration | Ramp-up | Requests Sent | Avg (ms) | P90 (ms) | P95 (ms) | Max (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Fixed (low) | | | | | | | | | | |
-| Ramp-up (medium) | | | | | | | | | | |
-| Spike (high) | | | | | | | | | | |
-| Peak | | | | | | | | | | |
+| Fixed (low) | 3 | 1 min | - | 156 | 380 | 508 | 966 | 1,210 | 66.03 % | 2.35 |
+| Ramp-up (medium) | 3 | 2 min | 30 s | 181 | 429 | 602 | 970 | 2,255 | 38.67 % | 1.43 |
+| Spike (high) | 5 | 1 min | - | 63 | 439 | 529 | 1,001 | 1,405 | 23.81 % | 0.95 |
+| Peak | 3 | 2 min | - | 116 | 423 | 519 | 974 | 1,397 | 17.24 % | 0.92 |
 
-Endpoints included in the collection
+> All values are taken directly from the Summary of each Postman performance report (P90 and P95 included). Max is the highest value of the Max column in "Performance details for total duration".
 
-- `METHOD /v1/...`
+Endpoints included in the collection (`Lab07 Grupo2 - Karen Blocks Load`, one happy path test case per endpoint of the Blocks module)
+
+- `PATCH /v1/blocks/{block_id}/children` (TC_BLK_APP_LOAD_001, append a paragraph)
+- `GET /v1/blocks/{block_id}` (TC_BLK_GET_LOAD_001, retrieve a block)
+- `GET /v1/blocks/{block_id}/children` (TC_BLK_CHL_LOAD_001, list 3 children)
+- `PATCH /v1/blocks/{block_id}` (TC_BLK_UPD_LOAD_001, update the paragraph text)
+- `DELETE /v1/blocks/{block_id}` (TC_BLK_DEL_LOAD_001, soft-delete a block)
+
+Each request creates its own toggle container under `PARENT_PAGE_ID` in the pre-request script (`pm.sendRequest`), seeds the blocks it needs, and moves the container to the trash in the test script. The ids are stored as local variables (`pm.variables`), so no virtual user shares ids with another one.
 
 Observations
 
-- _TODO_
+- **Stable response time.** Avg stays between **380 and 439 ms** and P95 between **966 and 1,001 ms** in every profile, with no growth when the virtual users increase. The highest single responses are `PATCH /v1/blocks/{id}` (**2,255 ms** in Ramp-up, **1,405 ms** in Spike) and `GET /v1/blocks/{id}/children` (**1,397 ms** in Peak).
+- **The error rate follows the throughput.** **2.35 req/s -> 66.03 %**, **1.43 -> 38.67 %**, **0.95 -> 23.81 %**, **0.92 -> 17.24 %**. Almost every error is a `429 Too Many Requests`: 103/103 in Fixed, 70/70 in Ramp-up, 14/15 in Spike and 19/20 in Peak.
+- **Real load is higher than the measured one.** Postman counts only the 5 main requests, but each one also sends its Setup (create container, seed blocks) and Teardown (trash container) with `pm.sendRequest`: about 19 calls per iteration for 5 measured requests. Those calls are not in the report but they consume the same Notion budget of about 3 requests per second.
+- **429 comes as a time window, not as an instant peak.** First 429 at ~**32 s** (Fixed), ~**68 s** (Ramp-up, shortly after reaching the 3 VU plateau), ~**48 s** (Spike) and ~**52 s** and ~**113 s** (Peak, two separate bursts). In the Spike the 5 VU peak finished without errors and the 429 arrived when only 1 VU was left. In Fixed and Ramp-up the error rate stays at 100 % for about 30 s and then goes back to 0 %, so Notion refills its budget and the limiter works over a time window.
+- **429 answers are fast.** In Fixed and Ramp-up the chart shows the requests per second going above 10 while the errors are active, because a rejected request returns before a normal one and each VU starts the next iteration sooner. The Avg includes those fast answers, so the latency of the 200 answers is slightly higher than reported.
+- **Not every error is a rate limit.** There are two `400 Bad Request`: `PATCH /v1/blocks/{id}` in Spike and `GET /v1/blocks/{id}` in Peak (1/63 and 1/116). They are most likely a Setup call that received a 429 and left `block_id` unset or pointing to the container instead of the seeded paragraph. This was not confirmed in the Postman Console.
+- **Conclusion.** The Blocks endpoints answer in **~400 ms on average** with 3 to 5 virtual users. The limit of the run is the Notion rate limit (~3 req/s), not the degradation of the endpoints. For cleaner runs the Setup and Teardown calls should be moved out of the measured requests, a delay should be added between iterations, or the virtual users reduced.
 
-![Load test - karen](caps/karen/load_test_01.png)
+Load test results (screenshots)
 
+Fixed (low)
+
+![Load test Fixed - karen](caps/karen_cruz/Fixed_summary.png)
+
+Ramp-up (medium)
+
+![Load test Ramp-up - karen](caps/karen_cruz/Ramp-up_summary.png)
+
+Spike (high)
+
+![Load test Spike - karen](caps/karen_cruz/Spike_summary.png)
+
+Peak
+
+![Load test Peak - karen](caps/karen_cruz/Peak_summary.png)
 
 #### Sebastián Pereyra - Databases & Search
 
@@ -331,11 +360,35 @@ Ramp-up (3 × 429 in TC_PAGES_001 and TC_PAGES_GET_001)
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| | | | |
+| All 5 endpoints (`PATCH` append 20, `GET` block 20, `GET` children 21, `PATCH` update 21, `DELETE` 21) | Fixed, 3 VU, first 429 at ~32 s, error rate at 100 % until ~62 s (103/156 requests) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
+| All 5 endpoints (14 each) | Ramp-up, 3 VU, first 429 at ~68 s, shortly after reaching the 3 VU plateau (70/181 requests) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
+| All 5 endpoints (append 3, get 3, children 3, update 2, delete 3) | Spike, back to 1 VU after the 5 VU peak, first 429 at ~48 s (14/63 requests, plus 1 `400`) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
+| All 5 endpoints (append 3, get 3, children 3, update 5, delete 5) | Peak, 3 VU, two bursts: ~52 s and ~113 s (19/116 requests, plus 1 `400`) | Not shown in the Postman performance report | Reported as error by Postman, no retry in the collection |
 
-_TODO_
+The 429 always came from the Notion per-connection limit (about 3 requests per second on average, with short bursts allowed). The errors are spread evenly over the five endpoints, so no Blocks endpoint is more fragile than another: the limit is shared by the whole integration. The measured throughput was between 0.92 and 2.35 req/s, but every main request also sent its Setup and Teardown calls, so the real traffic to Notion was several times higher.
 
-![429 evidence - karen](caps/karen/429_01.png)
+In the automation framework the same error is handled instead of reported:
+
+- `throttleBlocksRequest` in `tests/hooks/blocks/blocksHooks.ts` waits 350 ms (`BLOCKS_THROTTLE_MS`) between consecutive requests, which keeps the suite at about 2.9 req/s.
+- `measureEndpoint` in `tests/scenarios/blocks/blocks.performance.test.ts` counts the 429 answers apart, reads the `Retry-After` header, waits that time and retries up to 5 times, so a rate limit does not distort the latency statistics.
+- `TC_BLK_APP_018` accepts `[200, 409, 429]` as the valid contract for a burst of 6 parallel appends.
+
+Fixed (103 x 429 in the 5 endpoints)
+
+![429 evidence Fixed - karen](caps/karen_cruz/Fixed_errors.png)
+
+Ramp-up (70 x 429 in the 5 endpoints)
+
+![429 evidence Ramp-up - karen](caps/karen_cruz/Ramp-up_errors.png)
+
+Spike (14 x 429 and 1 x 400)
+
+![429 evidence Spike - karen](caps/karen_cruz/Spike_errors.png)
+
+Peak (19 x 429 and 1 x 400)
+
+![429 evidence Peak - karen](caps/karen_cruz/Peak_errors.png)
+
 
 
 #### Sebastián Pereyra - Databases & Search
@@ -408,9 +461,16 @@ _TODO_
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| | | | | |
+| `GET /v1/blocks/{id}/children` | 466 | Not reported by Postman Performance | 3 blocks (list) | Highest average. Lists the 3 seeded children |
+| `GET /v1/blocks/{id}` | 455 | Not reported by Postman Performance | 1 block | Almost the same as the list with 3 items |
+| `PATCH /v1/blocks/{id}` | 404 | Not reported by Postman Performance | 1 block | Worst single response of the module: 2,255 ms (Ramp-up) |
+| `PATCH /v1/blocks/{id}/children` | 386 | Not reported by Postman Performance | 1 list with 1 new block | |
+| `DELETE /v1/blocks/{id}` | 358 | Not reported by Postman Performance | 1 block (`in_trash: true`) | Fastest average |
 
-_TODO_
+> Avg is the average of the four profiles (Fixed, Ramp-up, Spike, Peak) weighted by the requests of each one. It includes the fast `429` answers. Items returned come from the test design (3 seeded paragraphs in the container, 1 block in the other endpoints).
+
+The response time does not grow with the amount of data: the request with 3 items (`GET children`, 466 ms) is only about 2 % slower than the one with 1 item (`GET block`, 455 ms), and the writes (`PATCH`, `DELETE`) are not slower than the reads. The whole range is 358-466 ms, so the time is dominated by the network and by Notion processing and not by the payload. The highest single responses (2,255 ms, 1,405 ms, 1,397 ms) are isolated peaks and not a consistent behavior of one endpoint.
+
 
 
 #### Sebastián Pereyra - Databases & Search
@@ -518,10 +578,14 @@ _TODO_
 
 _TODO_
 
-
 #### Karen Ivonne Cruz Alvarez - Blocks
 
-_TODO_
+- **Implemented:** `tests/scenarios/blocks/blocks.performance.test.ts` (`TC_BLK_PERF_001` to `TC_BLK_PERF_006`) with the tools the framework already has: Vitest and Axios through `RequestManager`, which measures `durationMs` on every response. No new dependency was added.
+- **Method:** 8 sequential samples per endpoint (`PERF_SAMPLES`), spaced with `throttleBlocksRequest`. A 429 is counted apart and retried with `Retry-After`, and only the 200 answers feed the statistics (avg, P90, P95, max, min).
+- **SLA thresholds:** avg <= 1,500 ms and P95 <= 3,000 ms (`PERF_AVG_MS`, `PERF_P95_MS`). They were chosen with the Postman results above (avg ~380-440 ms, P95 ~970-1,000 ms), so they leave a margin of about 3x.
+- **Output:** a summary table in the log and `reports/blocks-performance.json`, reusing the Logger and the same report folder as `LogReporter`.
+- **Limitation:** it is a sequential latency check, not a load generator. Concurrent virtual users still need Postman or a dedicated tool.
+- **Proposed script:** `"test:perf:blocks": "vitest run tests/scenarios/blocks/blocks.performance.test.ts"`.
 
 
 #### Sebastián Pereyra - Databases & Search
@@ -610,9 +674,8 @@ _TODO_
 
 | Improvement | Files Changed | Reason | Evidence / PR |
 |---|---|---|---|
-| | | | |
-
-_TODO_
+| **Blocks load collection with isolated Setup/Teardown** | `labs/lab07/postman/karen_cruz/Karen_Blocks_Load_Collection.json`<br>`labs/lab07/postman/karen_cruz/Karen_Blocks_Load_Env.postman_environment.json` | Load-test every Blocks endpoint without sharing ids between virtual users and without leaving data in the workspace. | 5 happy path requests (one per endpoint) executed in 4 profiles. Screenshots in `caps/karen_cruz/`. |
+| **Blocks performance spec** | `tests/scenarios/blocks/blocks.performance.test.ts` | Implement the Activity #3 proposal: latency sampling per endpoint with avg/P95 thresholds and 429 handling, inside the existing framework. | `TC_BLK_PERF_001` to `TC_BLK_PERF_006`, report in `reports/blocks-performance.json`. |
 
 
 #### Sebastián Pereyra - Databases & Search
@@ -699,6 +762,6 @@ _TODO_
 |---|---|---|---|
 | **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. | Activity 1.1 (`1.1.2` Users & OAuth scope) | Activity 1.1 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
-| **Karen Ivonne Cruz Alvarez** | | | |
+| **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
 | **Sebastián Pereyra** | | | |
 | **Kevin Uruchi** | | | |
