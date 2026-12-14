@@ -4,6 +4,7 @@ import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CustomClientOptions, TimedAxiosResponse } from '../../../core/api/RequestManager';
 import { DataFactory } from '../../../core/utils/dataFactory';
+import { EnvConfig } from '../../../core/utils/envConfig';
 import { Logger } from '../../../core/utils/logger';
 import { DatabasesAPI } from '../../../main/api/endpoints/databasesAPI';
 import { SearchAPI } from '../../../main/api/endpoints/searchAPI';
@@ -50,6 +51,7 @@ const databasesAPI = new DatabasesAPI();
 const searchAPI = new SearchAPI();
 const perfClientOptions: CustomClientOptions = {
   authType: 'bearer',
+  bearerToken: EnvConfig.load().token,
   retryOn429: true,
   maxRetries429: 3,
   maxRetryWaitMs: 10_000,
@@ -80,13 +82,21 @@ async function measureEndpoint(
     [];
   for (let i = 0; i < sampleCount; i += 1) {
     if (i > 0) await throttleDatabasesRequest(delayMs);
-    const res = await fn();
-    records.push({
-      status: res.status,
-      durationMs: res.durationMs,
-      bytes: measureBytes(res),
-      waitedMs: res.waitedMs ?? 0,
-    });
+    const startedAt = Date.now();
+    try {
+      const res = await fn();
+      records.push({
+        status: res.status,
+        durationMs: res.durationMs,
+        bytes: measureBytes(res),
+        waitedMs: res.waitedMs ?? 0,
+      });
+    } catch (err) {
+      Logger.warn(`[DatabasesPerf] ${testCaseId} sample ${i + 1} failed`, {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      records.push({ status: 0, durationMs: Date.now() - startedAt, bytes: 0, waitedMs: 0 });
+    }
   }
 
   const ok = records.filter((r) => r.status >= 200 && r.status < 300);
