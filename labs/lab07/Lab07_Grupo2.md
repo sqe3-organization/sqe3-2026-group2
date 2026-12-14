@@ -448,11 +448,23 @@ _429 screenshot pending: none of the current evidence images contains a 429 resp
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| | | | |
+| All 3 read-only Users endpoints (`GET /v1/users/me`, `GET /v1/users?page_size=10`, `GET /v1/users/{user_id}`) | Fixed, 3 VU (1 min), first 429 after ~27 s burst window (22:09:23–22:09:50); 59.15% failure rate across 448 requests (58.67–59.73% per endpoint) | Not shown in the Postman performance report | Recorded as failed status 200 assertions (`Failure %`) by Postman; no retry in the load collection |
+| All 3 Users endpoints (`USERS-01`: 99/220, `USERS-02`: 98/218, `USERS-03`: 99/218) | Ramp-up, 3 VU (2 min, 30 s ramp-up), 429 started upon reaching the 3 VU plateau; 44.92% failure rate (296/659 requests; 45.0–45.4% per endpoint) | Not shown in the Postman performance report | Recorded as failed status 200 assertions (`AssertionError: expected 429 to deeply equal 200`); no retry in the collection |
+| All 3 Users endpoints | Spike, 5 VU (1 min), 6.70% failure rate across 194 requests (6.15–7.69% per endpoint), appearing near the end of the burst window | Not shown in the Postman performance report | Recorded as failed status 200 assertions by Postman; no retry in the collection |
+| All 3 Users endpoints | Peak, 3 VU (2 min), 33.82% failure rate across 544 requests (33.15–34.81% per endpoint) | Not shown in the Postman performance report | Recorded as failed status 200 assertions by Postman; no retry in the collection |
+| All 3 Users endpoints (`USERS-01`: 6,591/6,691, `USERS-02`: 6,514/6,615, `USERS-03`: 6,491/6,549) | High-load stress verification — Ramp-up, 200 VU (1 min, 15 s ramp-up), sustained 429 saturation: 19,596/19,855 requests failed (98.5–99.1% per endpoint) | Not shown in the Postman performance report | Recorded as failed status 200 assertions (`expected 429 to deeply equal 200`); confirms strict per-token ceiling under extreme load |
 
-_TODO_
+100 % of the failures (`0` `400`/`404`/`5xx` errors) came from Notion's per-integration-token rate limit (~3 req/s on average). This is confirmed both by the exact convergence to **2.98–3.00 req/s** successful throughput across all 4 base profiles and by the nearly identical `429` distribution across all 3 endpoints even under the 200 VU stress run (`98.5 %–99.1 %`).
 
-![429 evidence - gabrielguaman](caps/gabrielguaman/429_01.png)
+In the automation framework, `429` rate-limiting is prevented rather than retried: `throttleUsersRequest` in `tests/hooks/users/usersHooks.ts` enforces a `350 ms` delay in `beforeEach` between consecutive tests (also reused via `throttleOAuthRequest` in `tests/hooks/oauth/oauthHooks.ts`), while `vitest.config.mts` sets `fileParallelism: false` for the `scenarios` project to keep live execution below ~2.9 req/s. Centralizing automatic `429` retry handling using the `Retry-After` header inside `RequestManager` remains a planned improvement to support safe parallel execution.
+
+Ramp-up (3 VU, 44.92 % — 296 × 429 across the 3 Users endpoints)
+
+![429 evidence Ramp-up 3 VU - gabrielguaman](caps/gabrielguaman/429_01.png)
+
+High-load stress verification (200 VU, 98.5–99.1 % — 19,596 × 429 across the 3 Users endpoints)
+
+![429 evidence Stress 200 VU - gabrielguaman](caps/gabrielguaman/429_02.png)
 
 
 <div style="page-break-after: always;"></div>
@@ -749,7 +761,16 @@ _TODO_
 
 #### Gabriel Marcos Guaman Ortuño - Users & OAuth
 
-_TODO_
+- **Implemented:** `tests/scenarios/users/users.performance.test.ts` (`TC_USR_PERF_001` to `TC_USR_PERF_003`) using Vitest, Axios via `RequestManager` (`durationMs`), and `UsersAPI` with zero new dependencies.
+- **Scope:** Covers the 3 read-only `GET` endpoints (`GET /v1/users/me`, `GET /v1/users?page_size=10`, `GET /v1/users/{user_id}`); `OAuth` endpoints are excluded to avoid single-use code consumption and mid-run token revocation.
+- **Method:** `8` sequential samples per endpoint (`PERF_SAMPLES`), spaced via `throttleUsersRequest` (`350 ms`). HTTP `429` responses are tracked separately and retried honoring `Retry-After` (up to 5 retries), so only `200 OK` responses feed `avg`, `P90`, `P95`, `min`, and `max`.
+- **SLA thresholds:** `avg <= 1,200 ms` and `P95 <= 2,500 ms` (`PERF_AVG_MS`, `PERF_P95_MS`), calibrated with ~3x headroom over the Postman load baselines (`avg 331–398 ms`, `P95 426–847 ms`).
+- **Output:** Logs a summary table via `Logger` and exports `reports/users-performance.json` in the shared `reports/` directory used by `LogReporter`.
+- **Live baseline (`reports/users-performance.json`):** `3/3 passed` in `21.99 s` (`0` × `429`): `GET /v1/users/me` (`avg 425 ms`, `P95 479 ms`), `GET /v1/users?page_size=10` (`avg 369 ms`, `P95 472 ms`), and `GET /v1/users/{user_id}` (`avg 400 ms`, `P95 856 ms`)—reproducing the same relative endpoint latency order observed in Postman (`1.1.2` / `2.2`).
+- **Limitation:** Sequential latency regression check rather than a concurrent VU load generator; multi-VU load profiles remain in Postman (`postman/gabrielGuaman/`).
+- **Proposed script:** `"test:perf:users": "vitest run tests/scenarios/users/users.performance.test.ts"`.
+
+![Users sequential performance spec - gabrielguaman](caps/gabrielguaman/perf_users_vitest.png)
 
 
 <div style="page-break-after: always;"></div>
@@ -767,44 +788,76 @@ _TODO_
 
 | Section | Content | Owner |
 |---|---|---|
-| Introduction and application under test | | |
-| Test strategy and test cases | | |
-| Automation framework architecture | | |
-| Coverage and metrics | | |
-| Performance and load testing | | |
-| Defects found | | |
-| Lessons learned | | |
+| Introduction and application under test | Notion Public REST API v1 (`Notion-Version: 2025-09-03`), 9 tested modules (`Pages`, `Blocks`, `Databases`, `Data Sources`, `Search`, `Users`, `OAuth`, `Comments`, `File Uploads`), dual auth (`Bearer` + `HTTP Basic`), opt-in resource sharing (`404`), soft-delete (`in_trash`), and `~3 req/s` rate limit. | Sebastián Pereyra / Group 2 |
+| Test strategy and test cases | BDD/Gherkin acceptance criteria mapped 1:1 to Vitest scenarios (`Given/When/Then` + `it.each`), 5-layer verification contract (Status, Headers/SLA, Body, Zod Schema, Data Integrity), GenAI datasets, positive/negative/boundary/E2E coverage, fail-fast (`--bail=1`), and soft assertions (`expect.soft`). | Karen Ivonne Cruz Alvarez / Valentina Molina Bustillos |
+| Automation framework architecture | Strict top-down 3-layer architecture (`tests/` → `main/` → `core/` → Notion API), folder conventions, design patterns (`Singleton` in `RequestManager`/`EnvConfig`, `Facade` across 9 `*API.ts` classes, `Factory` in `DataFactory`/contexts, `Strategy` in `CustomClientOptions`), and ESLint/Prettier/TypeScript gates. | Kevin Uruchi Coarite / Valentina Molina Bustillos |
+| Coverage and metrics | API contract coverage (endpoints, testable status codes, parameters, E2E uplift), `core/` unit test coverage (`@vitest/coverage-v8`), structured Pino logging with secret redaction, `LogReporter` HTML/JSON dashboard, and GitHub Actions CI/CD pipeline (`quality` → `smoke` → `regression`). | Gabriel Marcos Guaman Ortuño / Karen Ivonne Cruz Alvarez |
+| Performance and load testing | Postman load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`) + `200 VU` stress check, Notion `~3 req/s` per-token window (`429`), latency vs. payload size probing, Local vs. Cloud comparison (Notion vs. monday.com GraphQL, DummyJSON & Local App), and Vitest sequential latency specs (`blocks.performance.test.ts`, `users.performance.test.ts`). | Gabriel Marcos Guaman Ortuño / Kevin Uruchi Coarite |
+| Defects found | Consolidated live Notion API (`2025-09-03`) contract discrepancies across all modules (out-of-bounds pagination clamping, OAuth empty-token & missing-version bypasses, concurrent `409 conflict_error`, empty-body `PATCH` acceptance, trashed block `/children` `404`). | All Team Members (Group 2) |
+| Lessons learned | Key architectural takeaways, GitHub Flow/PR discipline, rate-limit engineering (`Retry-After` centralization), test-data isolation, and live demo walkthrough. | All Team Members (Group 2) |
 
-Presentation link _TODO_
+Presentation link: [SQE III Final Defense — Notion REST API Automation Testing Framework (Canva)](https://canva.link/zvmcv0gndf03d4o)
 
 #### 4.1.2 Images and Evidence
 
-_TODO_
+**Final Presentation Deck (Group 2 — Notion REST API Automation Testing Framework):**
+- Slide deck link: [Open in Canva](https://canva.link/zvmcv0gndf03d4o)
+
+![Final Presentation Cover - Group 2](caps/gabrielguaman/slides_cover.png)
+
+**Visual Evidence Inventory for the Final Presentation**
+
+| Presentation Section | Visual Asset / Diagram | Repository Path |
+|---|---|---|
+| Presentation Cover & Deck | Final Defense cover slide & Canva slide deck (`https://canva.link/zvmcv0gndf03d4o`) | `labs/lab07/caps/gabrielguaman/slides_cover.png` |
+| SUT Exploration & Postman Auth (Lab 02) | Notion Developers Portal, Bearer/OAuth auth checks, Postman Runner & Newman CLI snapshots | `labs/lab02/caps/actividad_1/NotionDevelopersPortal.png`<br>`labs/lab02/caps/actividad_1/AuthCheckValidToken.png`<br>`labs/lab02/caps/gabrielguaman/act4_gabriel_newman.png`<br>`labs/lab02/caps/Kevin/actividad4-1.png`<br>`labs/lab02/caps/Karen/actividad4-1.png`<br>`labs/lab02/caps/actividad_2/SebastianRunnerPassed.jpeg`<br>`labs/lab02/caps/actividad_2/ValentinaRunnerPassed.jpeg` |
+| Newman HTML Reports & Git/CI Standards (Lab 03) | Unattended Newman `htmlextra` dashboards per module & CI/branching convention captures | `labs/lab03/caps/gabrielguaman/act1_newman_html_gabriel.png`<br>`labs/lab03/caps/karencruz/act1_newman_html_karen.png`<br>`labs/lab03/caps/kevin_uruchi/act1_newman_html_kevin.png`<br>`labs/lab03/caps/sebastian_pereyra/act1_newman_html_sebas.png`<br>`labs/lab03/caps/valentinamolina/act1_newman_html.png`<br>`labs/lab03/caps/valentinamolina/convencion_ci.png` |
+| 3-Layer Architecture & Design Patterns (Lab 04) | Mermaid diagrams (Layered Architecture `1.1.2`, Class Diagram `1.1.3`, Request Flow `1.1.4`, Singleton Pattern `2.2`) & refactored Vitest execution captures | `labs/lab04/Lab04_Grupo2.md`<br>`labs/lab04/caps/valentinamolina/act2_testspassed_singletonimplmentetion.png`<br>`labs/lab04/caps/valentinamolina/act5_testpassed.png`<br>`labs/lab04/caps/kevin_uruchi/act5_testpassed.png` |
+| Smoke/Regression Suites, Reports & Core Coverage (Lab 05) | Smoke/regression runs, Vitest HTML test report, and initial `core/` v8 unit coverage | `labs/lab05/caps/kevin_uruchi/act1_smoke.png`<br>`labs/lab05/caps/kevin_uruchi/act1_regression.png`<br>`labs/lab05/caps/kevin_uruchi/act2_report.png`<br>`labs/lab05/caps/kevin_uruchi/act4_unit_coverage.png` |
+| API Coverage, Strict Schemas, Soft Assertions & Parallelism (Lab 06) | Coverage before/after matrices, `LogReporter` unit coverage boost, E2E/schema/soft-assertion/parallel captures | `labs/lab06/caps/act1_coverage.png`<br>`labs/lab06/caps/gabrielguaman/act1_coverage.png`<br>`labs/lab06/caps/gabrielguaman/act1_e2e.png`<br>`labs/lab06/caps/gabrielguaman/act2_schema.png`<br>`labs/lab06/caps/gabrielguaman/act3_soft.png`<br>`labs/lab06/caps/gabrielguaman/act4_parallel.png`<br>`labs/lab06/caps/kevin_uruchi/act1_matrix_before.png`<br>`labs/lab06/caps/kevin_uruchi/act1_matrix_after.png` |
+| Load Testing, `429` Saturation & Vitest Performance Specs (Lab 07) | Postman load summaries (`Fixed`, `Ramp-up`, `Spike`, `Peak`), `429` error breakdowns (`3 VU` & `200 VU` stress), and Vitest sequential latency run | `labs/lab07/caps/gabrielguaman/load_test_01.png`–`load_test_04.png`<br>`labs/lab07/caps/gabrielguaman/429_01.png`, `429_02.png`<br>`labs/lab07/caps/gabrielguaman/perf_users_vitest.png`<br>`labs/lab07/caps/kevin_uruchi/load_test_01.png`–`load_test_04.png`, `429_01.png`, `429_02.png`<br>`labs/lab07/caps/karen_cruz/Fixed_summary.png`, `Fixed_errors.png`<br>`labs/lab07/caps/valentina/load_test_01.png`–`load_test_04.png` |
 
 #### 4.1.3 Course Metrics
 
 | Metric | Lab 01 | Lab 02 | Lab 03 | Lab 04 | Lab 05 | Lab 06 | Lab 07 |
 |---|---|---|---|---|---|---|---|
-| Test cases designed | | | | | | | |
-| Automated tests | | | | | | | |
-| Pass rate | | | | | | | |
-| API coverage | | | | | | | |
-| `core/` unit coverage | | | | | | | |
-| Execution time | | | | | | | |
+| Test cases designed | **497** unique TC IDs across 9 modules (`Pages`: 200, `DS/Cmt/FU`: 88, `DB/Search`: 84, `Blocks`: 72, `Users/OAuth`: 53) | **497** baseline cases mapped to Postman collections | **497+** (refactored strict assertions + Vitest specs) | **497+** refactored into 3-layer architecture | Streamlined & tagged (`@smoke`/`[Smoke]`, `p1`–`p3`) | Expanded with chained E2E & soft-assertion contract cases | Added 4 Postman load profiles + `200 VU` stress + Vitest perf specs |
+| Automated tests | `0` (manual exploration & design) | **351** module Postman requests (`Pages`: 157, `Blocks`: 81, `Users/OAuth`: 69, `DS/Cmt/FU`: 30, `DB/Search`: 14) + **13** Act 1 requests | **351** Newman requests + initial Vitest migration (`Pages`: 228, `Blocks`: 81, `Users/OAuth`: 71, `DB/Search`: 70, `DS/Cmt/FU`: initial) | **464+** Vitest scenarios across 9 modules (`Pages`: 228, `Blocks`: 84, `Users/OAuth`: 71, `DB/Search`: 70, `DS/Cmt/FU`: 11+ new) | Tagged regression suites (`Pages` `228 → 95`, `Blocks`: 84, `Users/OAuth`: 71, `DB/Search`: 70) + **70** `core/` unit tests | **~390+** live scenarios (46 files) + **129** merged `core/` unit tests (8 files) | **47** scenario files (incl. new E2E/soft & `users.performance.test.ts`) + **192** `core/` unit tests (9 files) |
+| Pass rate | N/A | Module-level runs (`96.8%` Blocks audit; not globally consolidated) | Newman: `99.03%` Pages (`1,332/1,345`), `96.8%` Blocks (`396/409`); Vitest: `91.36%` Blocks (`74/81`)* | `92.4%` Pages preconditioned (`182/197` executed, `5` skipped); `100%` on refactored happy-path subsets* | `100%` `core/` unit tests & `Users/OAuth` smoke (`6/6`); `81.7%` initial `Users/OAuth` baseline (`58/71`) | `100%` on executed live modules (`Pages` `95/95`, `Users/OAuth` `79/79` + 2 skipped, `DB/Search` `58/58` + 1 skipped) & `129/129` (`100%`) unit | `100%` (`192/192`) `core/` unit; `100%` (`3/3`) `users.performance.test.ts`; `100%` Valentina (`59/59`); Postman load `0%–66.03%` `429` (`98.5%–99.1%` at `200 VU`) |
+| API coverage | N/A (manual design, 9/9 modules) | N/A (not formally computed) | N/A (not formally computed) | N/A (architecture & refactor audit) | N/A (formal matrix introduced in Lab 06) | **9/9 modules, 32/32 endpoints (100%)**; testable status codes `60.0%–95.2%`; params `34.6%–92.3%`; E2E matrix uplift (`Pages` `42% → 58%`, `Users/OAuth` `50.4% → 77.2%`) | **9/9 modules, 32/32 endpoints (100%)** maintained + load/latency SLA coverage on `Pages`, `Blocks`, `DS/Cmt/FU`, and `Users` |
+| `core/` unit coverage | N/A | N/A | N/A | N/A (no `core/` unit suite yet) | **39.5%–40.4% lines** overall (`100%` on `RequestManager`, `EnvConfig`, `Logger`, `DataFactory`) | **81.93% lines** (`87.09%` branches, `86.88%` funcs; `logReporter.ts` `95.87%`, `schemaValidator.ts` `100%`) | **98.75% lines** (`98.79%` branches, `98.36%` funcs, `98.77%` stmts; **100%** on 7/8 `core/` files, `95.87%` on `logReporter.ts`) |
+| Execution time | N/A | `~3m 22s–3m 55s` Blocks Newman (per-module runs) | Newman: `18m 08s` Pages / `~3–4m` Blocks; Vitest: `128.51s` Blocks | `~26 min` Pages full sequential suite (per-module runs) | Smoke: `3.49s` (`Users/OAuth`), `~1m` (`Pages`); Unit: `< 2s`; `Users/OAuth` full: `18.95s` | Seq → Parallel: `Pages` `8m 09s → 3m 06s` (3w); `Users/OAuth` `103.15s → 35.20s` (3w); `DB/Search` `61.39s → 33.35s` (4w) | `core/` unit: **2.04s**; `users.performance.test.ts`: **21.99s** (24 live req); Postman load: **1–2 min** per profile |
+
+> **Provenance Notes:** Figures are extracted directly from `labs/lab01/pruebas/*.md`, `labs/lab02/Lab02_Grupo2.md` through `labs/lab06/Lab06_Grupo2.md`, and live Lab 07 runs on this branch (`npx vitest run --project unit --coverage` and `npx vitest run tests/scenarios/users/users.performance.test.ts`). Where intermediate labs (Labs 02–05) executed modules independently without a single global suite total, per-module verified figures are reported explicitly rather than extrapolated. \*Failures in Labs 03–04 corresponded to live Notion API contract defects (see `4.1.4`), outdated test expectations later aligned in Lab 05, or optional interactive OAuth / capability tokens.
 
 #### 4.1.4 Defect Report
 
 | ID | Module | Title | Severity | Priority | Status | Lab Found |
 |---|---|---|---|---|---|---|
-| | Pages | | | | | |
-| | Blocks | | | | | |
-| | Databases & Search | | | | | |
-| | Data Sources, Comments & File Uploads | | | | | |
-| | Users & OAuth | | | | | |
+| DEF-PAGES-01 | Pages | `PATCH /v1/pages/{page_id}` accepts an empty request body with `200 OK` instead of rejecting with `400 invalid_json` (`TC_PAGES_PATCH_023`) | Medium | Medium | Open (External SUT) | Lab 03 |
+| DEF-PAGES-02 | Pages | Concurrent page-creation burst (`30` requests in `TC_E2E_012`) returns `409 conflict_error` instead of `429 rate_limited`, dropping partial creates (`20/30` created) | Medium | Medium | Open (External SUT) | Lab 04 |
+| OBS-PAGES-02–04 | Pages | Contract normalizations: `rich_text` links gain a trailing slash (`https://example.com/`), `last_edited_time` updates with minute precision, and `url` uses `app.notion.com` with a mutable title slug | Low | Low | Documented (External SUT) | Lab 03 |
+| DEF-BLK-01 | Blocks | `PATCH /v1/blocks/{id}/children` accepts 3-layer block nesting (`toggle → toggle → paragraph`, 2 nested `children` arrays) with `200 OK` despite ambiguous 2-level nesting docs (`TC_BLK_APP_017`) | Low / Medium | Low | Documented (External SUT) | Lab 02 / 03 |
+| DEF-BLK-02 | Blocks | Concurrent append burst on the same parent block returns undocumented `409 conflict_error` before reaching the `429 rate_limited` limiter (`TC_BLK_APP_018`) | Medium | Medium | Open (External SUT) | Lab 03 |
+| DEF-BLK-03 | Blocks | Out-of-bounds pagination (`page_size=0`, `-1`, `101`) on `GET /v1/blocks/{id}/children` and empty `children: []` on `PATCH /children` return `200 OK` instead of `400 validation_error` (`TC_BLK_CHL_012`, `TC_BLK_APP_015`) | High | High | Open (External SUT) | Lab 03 |
+| DEF-BLK-04 | Blocks | `GET /v1/blocks/{id}/children` on a soft-deleted block returns `404 object_not_found` (while `GET /blocks/{id}` returns `200 OK` `in_trash: true`), and restoring a deleted sibling appends it at the end (`["A", "C", "B"]`) | Medium | Medium | Open (External SUT) | Lab 03 |
+| DEF-DB-01 | Databases & Search | `POST /v1/search` silently clamps out-of-bounds `page_size=0` and `page_size=101`, returning `200 OK` instead of `400 validation_error` (`TC_SEARCH_019`, `TC_SEARCH_020`) | High | High | Open (External SUT) | Lab 03 |
+| DEF-DB-02 | Databases & Search | Silent acceptance and normalization of 32-character unhyphenated compact hex IDs to 36-character UUIDv4 on `GET`/`POST /v1/databases` (`TC_DB_GET_012`, `TC_DB_GET_021`) | Low | Low | Documented (External SUT) | Lab 03 |
+| DEF-DB-03 | Databases & Search | RFC 4122 Nil UUID (`00000000-0000-0000-0000-000000000000`) bypasses format validation and is routed to the datastore, returning `404 object_not_found` (`TC_DB_GET_008`, `TC_DB_GET_014`) | Low | Low | Documented (External SUT) | Lab 03 |
+| DEF-CMT-01 | Data Sources, Comments & File Uploads | `PATCH /v1/comments/{id}` returns `200 OK` with the updated comment payload in Notion `2025-09-03`, contradicting legacy documentation stating comment updates were unsupported (`TC_CMT_UPDATE_001`) | Low | Low | Documented (External SUT) | Lab 03 |
+| DEF-DS-01 | Data Sources, Comments & File Uploads | `POST /v1/data_sources` accepts more than 100 properties (`101` properties in `DS_INVALID_007`, reclassified as `DS_VALID_004`) contrary to the documented 100-property ceiling | Low | Low | Documented (External SUT) | Lab 04 |
+| DEF-USR-01 | Users & OAuth | Out-of-bounds pagination (`page_size=0` and `page_size=101`) on `GET /v1/users` returns `200 OK` (clamped list) instead of `400 validation_error` | High | High | Open (External SUT) | Lab 03 |
+| DEF-OAUTH-02 | Users & OAuth | Empty (`""`) and whitespace (`"   "`) token payloads on `POST /v1/oauth/revoke` and `/v1/oauth/introspect` return `200 OK` instead of `400 validation_error` | Medium | Medium | Open (External SUT) | Lab 03 |
+| DEF-OAUTH-03 | Users & OAuth | Omitting mandatory `Notion-Version` header on `POST /v1/oauth/revoke` and `/v1/oauth/introspect` returns `200 OK` instead of `400 missing_version` | Medium | Medium | Open (External SUT) | Lab 03 |
+| DEF-USR-04 | Users & OAuth | Invalid or empty `Notion-Version` header on `GET /v1/users/me` returns `code: "missing_version"` instead of `"validation_error"` | Low | Low | Open (External SUT) | Lab 03 |
+| DEF-OAUTH-05 | Users & OAuth | Inconsistent dual error schema on `/v1/oauth/*` (RFC 6749 `error` vs. Notion `code`) and permissive 32-char hex / Nil UUID handling on `GET /v1/users/{id}` | Low | Low | Open (External SUT) | Lab 03 |
 
 #### 4.1.5 Discussion
 
-_TODO_
+- **Evolution of the QA Strategy (Labs 01 → 07):** Over seven iterations, Group 2 evolved from exploratory manual testing and `497` Gherkin/tabular test cases (Lab 01) into Postman/Newman CLI collections (`351` requests, Labs 02–03), and finally into a decoupled 3-layer automation framework built with TypeScript, Vitest, Axios, Zod/Ajv, and Pino integrated with GitHub Actions CI/CD (Labs 04–07). Moving from ad-hoc Postman scripts to typed TypeScript suites transformed test maintenance from editing hundreds of duplicated script blocks into updating shared core primitives once for all 9 Notion modules.
+- **Architectural Strengths & Quality Gates:** Strict top-down layering (`tests/` → `main/` → `core/`), the `RequestManager` Singleton (centralizing client caching, auth strategies, and `durationMs` timing interceptors), strict Zod/Ajv contract schemas, `expect.soft()` multi-field assertions, fail-fast execution (`--bail=1` and E2E flow guards), and automated reporting (`Vitest HTML/JUnit/JSON` + `LogReporter`) established fast, deterministic feedback loops. Lifting `core/` unit test coverage from `39.5%` (Lab 05) to `81.93%` (Lab 06) and **98.75% lines** (`192/192` passing in `2.04 s`, Lab 07) ensures framework regressions are caught offline before touching live Notion quotas.
+- **Cross-Cutting SUT Findings (Notion API `2025-09-03`):** Consolidating evidence across all 5 team members exposed systemic patterns in Notion's live API rather than isolated quirks: permissive out-of-bounds pagination clamping (`page_size=0/101` returning `200 OK` across `Users`, `Blocks`, and `Search`), optimistic concurrency collisions (`409 conflict_error` preceding `429` under concurrent writes on `Pages` and `Blocks`), inconsistent OAuth gateway validation (accepting empty tokens and omitted `Notion-Version` on `/revoke` and `/introspect`), and a strict **~3 req/s per-integration-token time window** empirically confirmed both in Lab 06 parallel benchmarks and Lab 07 Postman load/stress tests (`2.98–3.00 req/s` effective ceiling even up to `200 VUs`) and Local vs. Cloud comparisons.
+- **Future Engineering Roadmap:** To make the framework production-ready for continuous high-frequency execution, three targeted improvements remain: (1) centralizing `429`/`529` `Retry-After` backoff inside `core/api/RequestManager.ts` instead of per-module `350 ms` throttles so parallel runs never flake; (2) provisioning all optional CI repository secrets (`RESTRICTED_TOKEN`, `NOTION_TOKEN_READ_ONLY`, `NOTION_UNSHARED_PAGE_ID`) in `.github/workflows/ci.yml` to eliminate conditional skips; and (3) automating schema drift detection against Notion's versioned API reference alongside scheduled Vitest latency regression checks (`users.performance.test.ts`, `blocks.performance.test.ts`).
 
 ---
 
@@ -851,9 +904,12 @@ _TODO_
 
 | Improvement | Files Changed | Reason | Evidence / PR |
 |---|---|---|---|
-| | | | |
-
-_TODO_
+| **Sanitized Users Load Collection & Environment** | `postman/gabrielGuaman/Notion_Users_OAuth_Performance.postman_collection.json`<br>`postman/gabrielGuaman/Notion_Users_OAuth_Performance.postman_environment.json` | Isolate the 3 read-only `GET` Users endpoints (excluding state-mutating and OAuth client-gated endpoints) to measure pure Notion rate-limiting behavior without cross-VU data collisions. | PR `#39`; executed across 4 base profiles plus 200 VU stress verification. Screenshots in `caps/gabrielguaman/load_test_01.png`–`load_test_04.png`, `429_01.png`, and `429_02.png`. |
+| **Cross-Team Load Comparison & Payload Size Probing** | `labs/lab07/Lab07_Grupo2.md` (`2.1`, `2.2`, `2.3`) | Benchmark Notion API against Local App, DummyJSON, and monday.com GraphQL while probing response sizes (`KB`) and item counts to separate WAN RTT overhead from payload volume. | PR `#42`; comparative tables, latency-vs.-data breakdown, and Local vs. Cloud analysis documented in Activity #2. |
+| **Final Presentation Deck & Visual Assets** | `labs/lab07/caps/gabrielguaman/slides_cover.png`<br>`labs/lab07/Lab07_Grupo2.md` (`4.1`) | Consolidate the dark-mode final presentation covering the 3-layer architecture, design patterns, implementation, course metrics, defects, and live demo. | Final deck published at [Canva](https://canva.link/zvmcv0gndf03d4o) with cover evidence embedded in `4.1.2`. |
+| **Core `LogReporter` Unit Tests & Strict Schema Hardening** | `core/utils/__tests__/logReporter.test.ts`<br>`main/api/resources/schemas/usersSchemas.ts`<br>`main/api/resources/schemas/oauthSchemas.ts` | Verify Pino NDJSON log parsing, HTTP latency aggregation, malformed-line resilience, and XSS HTML escaping in `LogReporter`, while strengthening discriminated `person`/`bot` User and OAuth Zod contracts. | Merged on `main` via PR `#34` / `#35`; 7 unit tests (`UNIT_REP_001`–`UNIT_REP_007`) covering `core/utils/logReporter.ts`. |
+| **Users & OAuth Chained E2E Flows & Soft Assertions** | `tests/scenarios/users/users.e2e.test.ts`<br>`tests/scenarios/oauth/oauth.e2e.test.ts`<br>`tests/hooks/users/usersHooks.ts`<br>`tests/scenarios/users/users.get.test.ts` | Add flow-level fail-fast guards (`useUsersFlow`, `useOAuthFlow` using `onTestFailed` + `ctx.skip()`) and multi-field `expect.soft()` validation (`assertUserContractSoft`) so one mismatch does not hide remaining contract violations. | Merged on `main` via PR `#34` / `#35`; implemented `TC_USERS_E2E_001`, `TC_OAUTH_E2E_001`, and `TC_USERS_GET_016`. |
+| **Users sequential performance spec** | `tests/scenarios/users/users.performance.test.ts` | Implement the Activity #3 proposal for the read-only Users endpoints with sequential latency sampling, `avg`/`P95` SLA thresholds, and `429 Retry-After` handling inside the existing framework. | `TC_USR_PERF_001` to `TC_USR_PERF_003` (`3/3 passed` in `21.99 s`), report exported to `reports/users-performance.json`, screenshot in `caps/gabrielguaman/perf_users_vitest.png`. |
 
 
 <div style="page-break-after: always;"></div>
@@ -899,7 +955,7 @@ _TODO_
 | | Karen Ivonne Cruz Alvarez | |
 | | Sebastián Pereyra | |
 | | Valentina Molina Bustillos | |
-| | Gabriel Marcos Guaman Ortuño | |
+| Gabriel Marcos Guaman Ortuño | Gabriel Marcos Guaman Ortuño | **What went well**<br>Splitting the Notion API framework into three layers (`core/`, `main/`, `tests/`) and dividing ownership by module worked well: I could take Users & OAuth from Postman/Newman to Vitest, Zod, and GenAI datasets while contributing the Pino logger and HTML/JSON `LogReporter` to the shared core. I learned the most when we moved from writing tests to measuring real behavior, such as API coverage, `core/` unit coverage, Postman load tests confirming Notion's ~3 req/s rate limit, and the Local vs. Cloud comparison. From my teammates I want to highlight Karen's strict Blocks schemas, coverage script, and performance spec; Kevin's three-layer architecture design and thorough Pages suite; Valentina's Singleton `RequestManager`, E2E/soft-assertion improvements, and 100% coverage on `assertions.ts` and `SchemaValidator.ts`; and Sebastián's Databases & Search modules, `DataFactory`, and documentation.<br><br>**What didn't go well**<br>Several updates, live runs, and screenshots reached `main` very close to each deadline, so parts of the documentation temporarily described work that was still in a branch or pending review. Also, Notion's ~3 req/s per-token limit and single-use OAuth codes triggered `429` rejections in load/parallel runs and left some conditional tests skipped in CI when optional tokens were missing.<br><br>**Needs rework**<br>Rate-limit handling (`429` with `Retry-After`) should be centralized inside `RequestManager` instead of relying on fixed `350 ms` per-module throttles. In addition, the Postman load collections used different endpoints and unmeasured Setup/Teardown `pm.sendRequest` calls per module, so a common baseline scenario would make results easier to compare.<br><br>**What should we do differently**<br>Open smaller pull requests earlier in the week, configure all required CI secrets (including restricted and read-only tokens) from the start, and verify before submitting that every execution, screenshot, and change mentioned in the report is already merged in `main`. |
 
 ---
 
@@ -909,7 +965,7 @@ _TODO_
 
 | Team Member | Lab 07 Contributions & Implemented Scope | Section / Item Worked On | Additional Comments & Status |
 |---|---|---|---|
-| **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. Completed Activity #2 (`2.1`, `2.2`, `2.3`): cross-team load-test comparison (Notion API vs. Local App, DummyJSON, and Monday.com GraphQL), read-only HTTP payload-size probes (`KB` and item counts) and latency-vs.-data analysis, and Local vs. Cloud architectural comparison. | Activity 1.1 (`1.1.2` Users & OAuth scope), Activity 2 (`2.1`, `2.2`, `2.3`) | Activities 1.1 and 2 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
+| **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`) plus a `200 VU` high-load stress verification, documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, per-endpoint latency stability, and `429` evidence/mitigation (`1.2.3`). Completed Activity #2 (`2.1`, `2.2`, `2.3`): cross-team load-test comparison (Notion API vs. Local App, DummyJSON, and Monday.com GraphQL), read-only HTTP payload-size probes (`KB` and item counts), latency-vs.-data analysis, and Local vs. Cloud architectural comparison. Implemented and live-verified the sequential latency performance spec for `Users` (`tests/scenarios/users/users.performance.test.ts`, `TC_USR_PERF_001`–`003`, `perf_users_vitest.png`, `3.2.3`). Consolidated the complete Final Presentation Documents section (`4.1.1`–`4.1.5`: presentation outline, verified visual evidence inventory, Labs 01–07 course metrics, cross-module defect report, and technical discussion), recorded final framework improvements (`4.2`), and completed team retrospective feedback (`5.2`). | Activity 1.1 (`1.1.2`), Activity 1.2 (`1.2.3`), Activity 2 (`2.1`, `2.2`, `2.3`), Activity 3 (`3.2.3`), Activity 4 (`4.1`, `4.2`), Activity 5 (`5.2`) | All assigned Lab 07 sections complete; all evidence screenshots (`load_test_01..04.png`, `429_01..02.png`, `perf_users_vitest.png`, `slides_cover.png`) uploaded to `labs/lab07/caps/gabrielguaman/`. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
 | **Sebastián Pereyra** | | | |
