@@ -8,7 +8,19 @@ export interface PageRequestOptions {
   omitNotionVersion?: boolean;
   notionVersion?: string;
   headers?: Record<string, string>;
+  /**
+   * Retry a 429 inside RequestManager, honoring Retry-After (default true).
+   * Set it to false in the cases that must see the 429 themselves (rate-limit and performance cases).
+   */
+  retry429?: boolean;
 }
+
+/**
+ * 429 policy of the Pages module (Lab 06 feedback, Activity 4.3.2): every Pages request, including the
+ * request under test, waits Retry-After and is sent again, so a rate limit never fails a functional case.
+ * Same limits as the old helper-only retry of pagesHooks.ts (6 retries, at most 20 s per wait).
+ */
+export const PAGES_RETRY_429 = { retryOn429: true, maxRetries429: 6, maxRetryWaitMs: 20_000 };
 
 /**
  *  POST  /v1/pages                                   -> createPage
@@ -76,22 +88,14 @@ export class PagesAPI {
   }
 
   private clientFor(options?: PageRequestOptions): AxiosInstance {
-    if (
-      !options ||
-      (options.token === undefined &&
-        !options.noAuth &&
-        !options.omitNotionVersion &&
-        options.notionVersion === undefined &&
-        !options.headers)
-    ) {
-      return this.manager.getDefaultClient();
-    }
+    const retry = options?.retry429 === false ? { retryOn429: false } : PAGES_RETRY_429;
     return this.manager.getClient({
-      authType: options.noAuth ? 'none' : 'bearer',
-      bearerToken: options.noAuth ? undefined : (options.token ?? process.env.NOTION_TOKEN ?? ''),
-      omitNotionVersion: options.omitNotionVersion,
-      notionVersion: options.notionVersion,
-      extraHeaders: options.headers,
+      authType: options?.noAuth ? 'none' : 'bearer',
+      bearerToken: options?.noAuth ? undefined : (options?.token ?? process.env.NOTION_TOKEN ?? ''),
+      omitNotionVersion: options?.omitNotionVersion,
+      notionVersion: options?.notionVersion,
+      extraHeaders: options?.headers,
+      ...retry,
     });
   }
 

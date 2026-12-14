@@ -89,6 +89,19 @@ export class DatabasesAPI {
   }
 
   /**
+   * POST /v1/data_sources/:data_source_id/query
+   * Calls the data source query endpoint directly without an intermediate GET /v1/databases/:id.
+   */
+  async queryDataSource(
+    dataSourceId: string,
+    body: Record<string, unknown> | string = {},
+    options?: CustomClientOptions
+  ): Promise<TimedAxiosResponse> {
+    const encodedId = dataSourceId ? encodeURIComponent(dataSourceId) : '';
+    return this.send('POST', `/data_sources/${encodedId}/query`, body, options);
+  }
+
+  /**
    * Queries the rows of a database.
    *
    * Since Notion-Version 2025-09-03 rows belong to the data sources of a database, and the old

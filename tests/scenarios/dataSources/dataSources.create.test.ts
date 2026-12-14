@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { CASE_TIMEOUT_MS, SAMPLE_PROPERTIES } from '../../hooks/dataSources/dataSourcesConstants';
 import {
   cleanupCase,
@@ -45,6 +45,13 @@ describe('DataSources · create', { tags: ['dataSources', 'p1'], timeout: CASE_T
       cv.set('dataSourceId', dsId);
       if (!cv.get('dataSourceId')) throw new Error('dataSourceId not recorded');
     });
+
+    // NUEVO: Demostración de Soft Assertions
+    check('soft assertions for database fields', () => {
+      expect.soft(res.json.object, 'Object type should be database').toBe('database');
+      expect.soft(res.json.title, 'Title should be an array').toBeInstanceOf(Array);
+    });
+
     assertChecks();
   });
 
