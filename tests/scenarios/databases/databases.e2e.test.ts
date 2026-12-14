@@ -10,11 +10,10 @@ import {
   StrictDatabaseQueryListSchema,
 } from '../../../main/api/resources/schemas/databasesStrictSchemas';
 import {
-  archiveCreatedDatabases,
   assertDatabaseCommonHeadersAndSla,
   assertDatabaseIntegrity,
   assertStrictDatabaseErrorContract,
-  createdDatabaseIds,
+  createDatabaseTracker,
   extractRichTextPlain,
   resolveParentPageId,
   resolveRestrictedNotionToken,
@@ -27,7 +26,8 @@ const searchAPI = new SearchAPI();
 
 const restrictedReadOnlyToken = resolveRestrictedNotionToken(['NOTION_TOKEN_READ_ONLY']);
 
-describe('Databases & Search API — End-to-End Flows', () => {
+describe('Databases & Search API — End-to-End Flows', { tags: ['databases', 'search'] }, () => {
+  const dbTracker = createDatabaseTracker();
   let parentPageId = '';
 
   beforeAll(async () => {
@@ -39,12 +39,12 @@ describe('Databases & Search API — End-to-End Flows', () => {
   });
 
   afterAll(async () => {
-    await archiveCreatedDatabases();
+    await dbTracker.archiveAll();
   });
 
   it(
     'TC_DB_E2E_001 - [E2E] [Regression] [P1] Full lifecycle: POST (description) -> GET -> PATCH (is_inline) -> seed rows -> Query (filter/sorts/cursor) -> trash/restore',
-    { timeout: 60_000 },
+    { tags: ['e2e', 'p1'], timeout: 60_000 },
     async () => {
       const initialTitle = DataFactory.title('E2E Full Lifecycle DB');
       const initialDescription = `Initial E2E description ${DataFactory.text(8)}`;
@@ -66,7 +66,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
       expect(createRes.status, JSON.stringify(createRes.data)).toBe(200);
       assertDatabaseCommonHeadersAndSla(createRes);
       const created = SchemaValidator.assertValid(StrictDatabaseObjectSchema, createRes.data);
-      createdDatabaseIds.push(created.id);
+      dbTracker.track(created.id);
       expect(extractRichTextPlain(created.description)).toBe(initialDescription);
       expect(created.is_inline).toBe(false);
 
@@ -173,7 +173,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
 
   it(
     'TC_DB_E2E_002 - [E2E] [Regression] [P1] Cross-endpoint negative contract (401/400/404) preserves target database state',
-    { timeout: 60_000 },
+    { tags: ['e2e', 'negative', 'p1'], timeout: 60_000 },
     async () => {
       const baselineTitle = DataFactory.title('E2E Error Invariance');
       const fixtureRes = await databasesAPI.createDatabase({
@@ -183,7 +183,9 @@ describe('Databases & Search API — End-to-End Flows', () => {
       });
       expect(fixtureRes.status).toBe(200);
       const created = SchemaValidator.assertValid(StrictDatabaseObjectSchema, fixtureRes.data);
-      createdDatabaseIds.push(created.id);
+      dbTracker.track(created.id);
+
+      const dataSourceId = created.data_sources?.[0]?.id ?? DataFactory.uuid();
 
       // 1) 401 unauthorized across all 5 endpoints
       await throttleDatabasesRequest();
@@ -219,7 +221,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase(created.id, {}, { authType: 'none' }),
+        await databasesAPI.queryDataSource(dataSourceId, {}, { authType: 'none' }),
         401,
         'unauthorized'
       );
@@ -255,7 +257,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase('bad-uuid', {}),
+        await databasesAPI.queryDataSource('bad-uuid', {}),
         400,
         'validation_error'
       );
@@ -297,7 +299,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
 
       await throttleDatabasesRequest();
       assertStrictDatabaseErrorContract(
-        await databasesAPI.queryDatabase(ghostId, {}),
+        await databasesAPI.queryDataSource(ghostId, {}),
         404,
         'object_not_found'
       );
@@ -317,6 +319,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
 
   it.skipIf(!restrictedReadOnlyToken)(
     'TC_DB_E2E_003 - [E2E] [Regression] [P2] Read-only integration receives 403 restricted_resource on write operations while database stays unchanged',
+    { tags: ['e2e', 'p2'] },
     async () => {
       const title = DataFactory.title('E2E 403 Restricted DB');
       const createRes = await databasesAPI.createDatabase({
@@ -326,7 +329,7 @@ describe('Databases & Search API — End-to-End Flows', () => {
       });
       expect(createRes.status).toBe(200);
       const created = SchemaValidator.assertValid(StrictDatabaseObjectSchema, createRes.data);
-      createdDatabaseIds.push(created.id);
+      dbTracker.track(created.id);
 
       const readOnlyOpts = { authType: 'bearer' as const, bearerToken: restrictedReadOnlyToken };
 

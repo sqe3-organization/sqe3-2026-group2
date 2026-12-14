@@ -1,0 +1,308 @@
+{
+  "info": {
+    "_postman_id": "8a91c2b0-4d3e-4b71-9e12-7c02a6f4b101",
+    "name": "Notion API - Databases & Search (Performance)",
+    "description": "Happy-path load testing collection for Notion REST API 2025-09-03 (Databases & Search module, Sebastián Pereyra). Uses pm.variables (per-VU iteration scope) to prevent cross-VU race conditions and halts dependent requests on 429 so only real rate-limit errors are counted.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 429) {",
+          "    const retryAfter = pm.response.headers.get('Retry-After') || pm.response.headers.get('retry-after') || 'N/A';",
+          "    console.warn(`[429 Rate Limited] ${pm.info.requestName} | Retry-After: ${retryAfter}s`);",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - POST Search (TC_SEARCH_003)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.test('Search returns list object', function () {",
+              "        pm.expect(json.object).to.eql('list');",
+              "        pm.expect(json.results).to.be.an('array');",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"filter\": {\n    \"value\": \"data_source\",\n    \"property\": \"object\"\n  },\n  \"page_size\": 10\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/search",
+          "host": ["{{base_url}}"],
+          "path": ["search"]
+        }
+      }
+    },
+    {
+      "name": "02 - POST Create Database (TC_DB_POST_001)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.variables.set('iter_database_id', json.id);",
+              "    if (Array.isArray(json.data_sources) && json.data_sources[0] && json.data_sources[0].id) {",
+              "        pm.variables.set('iter_data_source_id', json.data_sources[0].id);",
+              "    }",
+              "    pm.test('Created database has ID and data_sources', function () {",
+              "        pm.expect(json.object).to.eql('database');",
+              "        pm.expect(json.id).to.be.a('string').and.not.empty;",
+              "    });",
+              "} else {",
+              "    pm.execution.setNextRequest(null);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"parent\": {\n    \"type\": \"page_id\",\n    \"page_id\": \"{{parent_page_id}}\"\n  },\n  \"title\": [\n    {\n      \"type\": \"text\",\n      \"text\": {\n        \"content\": \"Perf DB {{$guid}}\"\n      }\n    }\n  ],\n  \"initial_data_source\": {\n    \"properties\": {\n      \"Name\": {\n        \"title\": {}\n      }\n    }\n  }\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/databases",
+          "host": ["{{base_url}}"],
+          "path": ["databases"]
+        }
+      }
+    },
+    {
+      "name": "03 - GET Retrieve Database (TC_DB_GET_001)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.variables.get('iter_database_id')) {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.test('Retrieved database matches iteration ID', function () {",
+              "        pm.expect(json.object).to.eql('database');",
+              "        pm.expect(json.id).to.eql(pm.variables.get('iter_database_id'));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/databases/{{iter_database_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["databases", "{{iter_database_id}}"]
+        }
+      }
+    },
+    {
+      "name": "04 - PATCH Update Database (TC_DB_PATCH_001)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.variables.get('iter_database_id')) {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.test('Updated database preserves object type', function () {",
+              "        pm.expect(json.object).to.eql('database');",
+              "        pm.expect(json.id).to.eql(pm.variables.get('iter_database_id'));",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": [\n    {\n      \"type\": \"text\",\n      \"text\": {\n        \"content\": \"Perf DB Updated {{$timestamp}}\"\n      }\n    }\n  ],\n  \"icon\": {\n    \"type\": \"emoji\",\n    \"emoji\": \"⚡\"\n  }\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/databases/{{iter_database_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["databases", "{{iter_database_id}}"]
+        }
+      }
+    },
+    {
+      "name": "05 - POST Query Data Source (TC_DB_QUERY_001)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.variables.get('iter_data_source_id')) {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.test('Query returns list object', function () {",
+              "        pm.expect(json.object).to.eql('list');",
+              "        pm.expect(json.results).to.be.an('array');",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"page_size\": 10\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/data_sources/{{iter_data_source_id}}/query",
+          "host": ["{{base_url}}"],
+          "path": ["data_sources", "{{iter_data_source_id}}", "query"]
+        }
+      }
+    },
+    {
+      "name": "06 - PATCH Archive Database (Teardown)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.variables.get('iter_database_id')) {",
+              "    pm.execution.skipRequest();",
+              "}"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    const json = pm.response.json();",
+              "    pm.test('Database moved to trash', function () {",
+              "        pm.expect(json.in_trash).to.be.true;",
+              "    });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{notion_token}}" },
+          { "key": "Notion-Version", "value": "{{notion_version}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"in_trash\": true\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/databases/{{iter_database_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["databases", "{{iter_database_id}}"]
+        }
+      }
+    }
+  ]
+}

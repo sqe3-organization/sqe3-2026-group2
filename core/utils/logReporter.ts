@@ -36,6 +36,16 @@ export interface LogReportSummary {
     end: string | null;
     durationMs: number | null;
   };
+  performanceMetrics: {
+    p90LatencyMs: number | null;
+    p95LatencyMs: number | null;
+    maxLatencyMs: number | null;
+    errorRate: number | null;
+    rateLimit429Count: number;
+    networkErrorCount: number;
+    throughputReqPerSec: number | null;
+    avgResponseKb: number | null;
+  };
 }
 
 export interface LogReportArtifact {
@@ -71,6 +81,16 @@ function normalizeTimestamp(rawTime: unknown): string {
     return new Date(rawTime).toISOString();
   }
   return new Date().toISOString();
+}
+
+// Nearest-rank percentile: for N >= 2 sorted ascending samples, rank = ceil((p / 100) * N); returns null for 0 or 1 samples.
+function computeNearestRankPercentile(sortedAsc: number[], percentile: number): number | null {
+  const n = sortedAsc.length;
+  if (n <= 1) {
+    return null;
+  }
+  const rank = Math.max(1, Math.ceil((percentile / 100) * n));
+  return sortedAsc[Math.min(rank - 1, n - 1)];
 }
 
 function escapeHtml(input: string): string {
@@ -363,6 +383,11 @@ function buildHtmlDashboard(report: LogReportArtifact): string {
         <div class="card-value">${summary.httpMetrics.avgLatencyMs} / ${summary.httpMetrics.maxLatencyMs} ms</div>
         <div class="card-sub">Samples: ${summary.httpMetrics.latencySampleCount}</div>
       </div>
+      <div class="card">
+        <div class="card-label">Perf (P90 / P95 / 429)</div>
+        <div class="card-value">${summary.performanceMetrics.p90LatencyMs ?? 'N/A'} / ${summary.performanceMetrics.p95LatencyMs ?? 'N/A'} ms</div>
+        <div class="card-sub">429s: ${summary.performanceMetrics.rateLimit429Count} &middot; req/s: ${summary.performanceMetrics.throughputReqPerSec ?? 'N/A'}</div>
+      </div>
     </section>
 
     <section class="controls">
@@ -459,8 +484,12 @@ export class LogReporter {
     let skippedLines = 0;
     let requestCount = 0;
     let responseCount = 0;
+    let httpErrorCount = 0;
+    let rateLimit429Count = 0;
+    let networkErrorCount = 0;
     const responseLatencies: number[] = [];
     const fallbackMetaLatencies: number[] = [];
+    const responseBytesSamples: number[] = [];
 
     if (fs.existsSync(resolvedLogFile)) {
       const rawContent = fs.readFileSync(resolvedLogFile, 'utf-8');
@@ -486,11 +515,33 @@ export class LogReporter {
             requestCount += 1;
           } else if (httpType === 'response') {
             responseCount += 1;
+            if (httpStatus !== null && httpStatus >= 400) {
+              httpErrorCount += 1;
+            }
+            if (httpStatus === 429) {
+              rateLimit429Count += 1;
+            }
             if (durationMs !== null) {
               responseLatencies.push(durationMs);
             }
           } else if (durationMs !== null) {
             fallbackMetaLatencies.push(durationMs);
+          }
+
+          if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+            const metaRecord = meta as Record<string, unknown>;
+            if (
+              typeof metaRecord.responseBytes === 'number' &&
+              Number.isFinite(metaRecord.responseBytes) &&
+              metaRecord.responseBytes >= 0
+            ) {
+              responseBytesSamples.push(metaRecord.responseBytes);
+            }
+            if (message === 'Request failed' || metaRecord.networkError === true) {
+              networkErrorCount += 1;
+            }
+          } else if (message === 'Request failed') {
+            networkErrorCount += 1;
           }
 
           entries.push({
@@ -526,6 +577,31 @@ export class LogReporter {
     const maxLatencyMs = latencies.length > 0 ? Math.max(...latencies) : 0;
     const minLatencyMs = latencies.length > 0 ? Math.min(...latencies) : 0;
 
+    const sortedLatencies = [...latencies].sort((a, b) => a - b);
+    const p90LatencyMs = computeNearestRankPercentile(sortedLatencies, 90);
+    const p95LatencyMs = computeNearestRankPercentile(sortedLatencies, 95);
+    const windowDurationMs = startMs !== null && endMs !== null ? endMs - startMs : null;
+    // errorRate = (HTTP responses with status >= 400 + network/timeout failures without status) / (HTTP responses + network/timeout failures); 429 is also counted separately in rateLimit429Count.
+    const totalOutcomeCount = responseCount + networkErrorCount;
+    const errorRate =
+      totalOutcomeCount > 0
+        ? Number(((httpErrorCount + networkErrorCount) / totalOutcomeCount).toFixed(4))
+        : null;
+    const throughputReqPerSec =
+      windowDurationMs !== null && windowDurationMs > 0 && responseCount > 0
+        ? Number((responseCount / (windowDurationMs / 1000)).toFixed(2))
+        : null;
+    const avgResponseKb =
+      responseBytesSamples.length > 0
+        ? Number(
+            (
+              responseBytesSamples.reduce((acc, bytes) => acc + bytes, 0) /
+              responseBytesSamples.length /
+              1024
+            ).toFixed(2)
+          )
+        : null;
+
     const summary: LogReportSummary = {
       generatedAt: new Date().toISOString(),
       sourceLogFile: resolvedLogFile,
@@ -543,7 +619,17 @@ export class LogReporter {
       timeWindow: {
         start: startMs !== null ? new Date(startMs).toISOString() : null,
         end: endMs !== null ? new Date(endMs).toISOString() : null,
-        durationMs: startMs !== null && endMs !== null ? endMs - startMs : null,
+        durationMs: windowDurationMs,
+      },
+      performanceMetrics: {
+        p90LatencyMs,
+        p95LatencyMs,
+        maxLatencyMs: latencies.length > 0 ? maxLatencyMs : null,
+        errorRate,
+        rateLimit429Count,
+        networkErrorCount,
+        throughputReqPerSec,
+        avgResponseKb,
       },
     };
 
