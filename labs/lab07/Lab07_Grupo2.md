@@ -602,9 +602,11 @@ The response time does not grow with the amount of data: the request with 3 item
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| `POST /v1/search` (`{"page_size": 10}`) | 407 (single-request baseline) | 0.99 | 1 item (`list`) | The 1,017 B HTTP 200 probe is separate from the four completed module-level Postman runs; their summaries do not export per-endpoint latency. Largest measured read payload in Group 2 despite returning one accessible object. |
+| `POST /v1/search` (`{"page_size": 10}`) | 407 (single-request baseline) | 0.99 | 1 item (`list`) | Single-request baseline probe separate from the four module-level Postman runs (whose summaries do not export per-endpoint latency). |
+| `POST /v1/data_sources/{id}/query` (`page_size: 100`, 20 seeded rows) | 570 (single-request probe, `TC_DB_QUERY_006`) | 18.07 | 20 items | Direct Vitest/Axios probe (`TC_DB_QUERY_006`): 16× larger payload than `page_size=1` increased response time by +229 ms (+67%). |
+| `POST /v1/data_sources/{id}/query` (`page_size: 1`, 20 seeded rows) | 341 (single-request probe, `TC_DB_QUERY_006`) | 1.13 | 1 item | Same seeded data source queried with `page_size=1`; baseline network RTT dominates small payloads, while 20 items add serialization/transfer time. |
 
-> The four Postman load runs are documented in `1.1.2` with collection-level metrics. Postman’s summary does not provide a reliable per-endpoint latency breakdown for this collection, so the `407 ms` and `1,017 B` above remain a separate single-request baseline probe and are not presented as a load-test average. No accessible database ID was available for an independent payload-size probe of `GET /v1/databases/{database_id}`.
+> The four Postman load runs are documented in `1.1.2` with collection-level metrics. Postman’s summary does not provide a reliable per-endpoint latency breakdown for this collection, so the `407 ms` (`POST /v1/search`) and `570 ms` / `341 ms` (`TC_DB_QUERY_006`) probes remain separate single-request measurements and are not presented as load-test averages. No accessible database ID was available for an independent payload-size probe of `GET /v1/databases/{database_id}`.
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -807,7 +809,9 @@ _TODO_
 |---|---|---|---|---|---|---|
 | | Pages | | | | | |
 | | Blocks | | | | | |
-| | Databases & Search | | | | | |
+| DEF-DB-001 | Databases & Search | `2025-09-03` breaking contract changes: `POST /databases/:id/query` returns `400` (moved to `/data_sources/:id/query`), `POST /search` rejects `database` filter in favor of `data_source`, and `DatabaseObject` replaces `properties` with `data_sources` | High | High | Resolved (tests & API client adapted) | Lab 05 |
+| DEF-DB-002 | Databases & Search | Undocumented/strict payload rules: `POST /databases` rejects `cover` when `is_inline: true` (`400 validation_error`) and empty `title: []` normalizes to `"New database"` | Medium | Medium | Resolved (tests & schemas aligned) | Lab 06 |
+| DEF-DB-003 | Databases & Search | Sustained traffic above `~3 req/s` triggers HTTP `429 rate_limited` (Fixed run #22 at `5.57 req/s`: `11/66` Search, `10/64` Create DB); `403` in `databases_api_catalog.json` is not reproducible on read endpoints with `NOTION_TOKEN_READ_ONLY` | Medium | Medium | Mitigated (`Retry-After` opt-in handler & catalog annotated) | Lab 07 |
 | | Data Sources, Comments & File Uploads | | | | | |
 | | Users & OAuth | | | | | |
 
