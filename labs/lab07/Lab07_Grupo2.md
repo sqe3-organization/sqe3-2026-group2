@@ -502,6 +502,10 @@ The main comparison is between the two applications under test, the **Notion API
 | | Spike (1 min) | 5 | 439 | 1,001 | 23.81 % | 0.95* |
 | **Data Sources / Comments / File Uploads** | Fixed (1 min) | 3 | 353 | 541 | 61.29 % | 7.48 |
 | | Spike (1 min) | 5 | 405 | 781 | 20.00 % | 3.62 |
+| **Databases & Search** | Fixed (1 min, run #22) | 3 | 457 | 867 | 0.29 % (err) / 8.41 % (429 fail) | 5.57 |
+| | Ramp-up (2 min, 30 s) | 3 | 450 | 753 | 0.00 % | 1.45 |
+| | Spike (1 min) | 5 | 461 | 852 | 0.00 % | 0.89 |
+| | Peak (2 min) | 3 | 437 | 591 | 0.00 % | 0.83 |
 
 > \* In the `Pages` and `Blocks` collections, Postman reports only the 5 measured main requests per iteration, while the pre-request Setup and test-script Teardown (`pm.sendRequest`) add ~14–20+ unmeasured calls per iteration against the same Notion token quota. P95 values are copied from each Postman summary.
 
@@ -725,7 +729,7 @@ Add an opt-in `performance` scenario per module that calls the existing endpoint
 #### 3.2.2 Implementation Idea / Proof of Concept
 
 ```bash
-# Proposed script when the Databases & Search performance scenario is added:
+# Run the opt-in Databases & Search Vitest performance scenario (writes reports/databases-performance.json):
 npm run test:databases:performance
 ```
 
@@ -748,9 +752,8 @@ _TODO_
 #### Sebastián Pereyra - Databases & Search
 
 - **Implemented in the framework:** `RequestManager` records request duration, optionally measures decoded response bytes, counts HTTP 429 responses and can honor `Retry-After` with bounded retries. `logReporter` summarizes P90/P95 latency, error rate, 429 count, throughput and average response KB.
-- **Databases & Search application:** apply those shared capabilities to an opt-in Vitest performance scenario for Search, database retrieval/update and data-source query. Use isolated test data and cleanup through the existing database hooks; exclude failed and rate-limited responses from successful latency percentiles.
-- **Run command:** the existing `npm run test:databases` covers functional scenarios. A dedicated performance script can target the new performance scenario when implemented; until then, Postman remains the source of concurrent load profiles.
-- **Scope note:** the shared request/reporting instrumentation is implemented, but a Databases & Search-specific performance scenario is not currently present in the repository.
+- **Databases & Search Vitest scenario (`tests/scenarios/databases/databases.performance.test.ts`):** implements `TC_DB_PERF_001`–`TC_DB_PERF_004` for `POST /v1/search`, `GET /v1/databases/{database_id}`, `PATCH /v1/databases/{database_id}`, and `POST /v1/data_sources/{data_source_id}/query`, using `createDatabaseTracker()` for isolated cleanup. Opt-in via `npm run test:databases:performance` (`RUN_DATABASES_PERF=true`), excludes non-2xx/429 responses from latency percentiles, checks optional `PERF_AVG_MS`/`PERF_P95_MS` thresholds, and writes `reports/databases-performance.json`.
+- **Run commands:** `npm run test:databases` runs functional scenarios (skipping the opt-in performance suite), while `npm run test:databases:performance` executes the sequential latency baseline; Postman remains the source for concurrent multi-VU load profiles.
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
