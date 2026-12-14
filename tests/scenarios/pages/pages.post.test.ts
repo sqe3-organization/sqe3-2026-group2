@@ -33,6 +33,7 @@ import {
   expectPageSchema,
   commonChecks,
   authFails,
+  PAGES_DATA,
 } from '../../hooks/pages/pagesHooks';
 
 describe(
@@ -954,7 +955,7 @@ describe(
         try {
           // Create the parent page under the root page shared with the integration
           const p = await createParentPage();
-          setBody(cb(p, {}, '<script>alert(1)</script>'));
+          setBody(cb(p, {}, PAGES_DATA.literalTextPayloads[0].value));
         } catch (err) {
           Logger.error('[Pages] Precondition failed', String(err));
           cv.set('precondError', String(err));
@@ -986,9 +987,10 @@ describe(
             expectPageSchema(j, 'post');
           });
           check('The script tag should be stored as literal text', () => {
-            expect(val(j.properties.title)).to.eql('<script>alert(1)</script>');
+            expect(val(j.properties.title)).to.eql(PAGES_DATA.literalTextPayloads[0].value);
           });
-          for (const t of ["' OR 1=1; --", '{{7*7}}', '{"$ne":null}', 'javascript:alert(1)']) {
+          // Data-driven payloads (pages_dataset.json), the first one is the request under test
+          for (const t of PAGES_DATA.literalTextPayloads.slice(1).map((d) => d.value)) {
             const r = await send(
               'POST',
               '/v1/pages',

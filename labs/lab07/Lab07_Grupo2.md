@@ -194,7 +194,7 @@ Endpoints included in the collection (`Notion API - Databases & Search (Performa
 Observations
 
 - All four Postman runs reported 0% errors and 0% failures; none produced an HTTP 429 response.
-- Average response time ranged from 437 to 461 ms. Ramp-up had the highest P95 (753 ms), while Peak had the lowest (591 ms).
+- Average response time ranged from 437 to 461 ms. Spike had the highest P95 (852 ms), while Peak had the lowest (591 ms).
 - Throughput ranged from 0.83 to 1.79 requests/s; Fixed was highest and Peak lowest.
 - These runs do not provide a `Retry-After` value. A separate request must receive HTTP 429 before the header can be recorded.
 
@@ -485,7 +485,7 @@ The main comparison is between the two applications under test, the **Notion API
 | Application | Role | Hosting | VUs | Avg (ms) | P95 (ms) | Error Rate | Max Throughput (req/s) | Rate-Limit Model |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | **Notion API** | **Application under test (Group 2)** | **Cloud** | **3–5** | **353–498** | **426–1,016** | **0–66.03 %** | **7.48** | **~3 req/s per integration token** |
-| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–488** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
+| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–530** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
 | Local App | Reference baseline (Other Team) | Local | 1–20 | 3–8 | 5–19 | 0 % (86.70 % with `RATE_LIMIT=20`) | 234.60 | None by default, own middleware optional |
 | DummyJSON | Reference baseline (Other Team) | Cloud | 1–20 | 174–219 | 181–338 | 0–23.40 % | 60.30 | Light public throttling |
 
@@ -507,6 +507,10 @@ The main comparison is between the two applications under test, the **Notion API
 | | Spike (1 min) | 5 | 439 | 1,001 | 23.81 % | 0.95* |
 | **Data Sources / Comments / File Uploads** | Fixed (1 min) | 3 | 353 | 541 | 61.29 % | 7.48 |
 | | Spike (1 min) | 5 | 405 | 781 | 20.00 % | 3.62 |
+| **Databases & Search** | Fixed (1 min) | 3 | 450 | 767 | 0.00 % | 1.79 |
+| | Ramp-up (2 min, 30 s) | 3 | 450 | 753 | 0.00 % | 1.45 |
+| | Spike (1 min) | 5 | 461 | 852 | 0.00 % | 0.89 |
+| | Peak (2 min) | 3 | 437 | 591 | 0.00 % | 0.83 |
 
 > \* In the `Pages` and `Blocks` collections, Postman reports only the 5 measured main requests per iteration, while the pre-request Setup and test-script Teardown (`pm.sendRequest`) add ~14–20+ unmeasured calls per iteration against the same Notion token quota. P95 values are copied from each Postman summary.
 
@@ -528,6 +532,19 @@ Postman load runs grouped by module. "General reads" are read-only queries that 
 | | `colval-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 182 | 205 | 97.40 % | 24.80 |
 | | `colval-ramp-10` (Dec 10) | Ramp-up (2 min) | 1–10 | 188 | 229 | 98.00 % | 31.40 |
 | | `colval-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 211 | 329 | 97.10 % | 16.50 |
+
+Postman desktop performance runs (Dec 13, same tool as Group 2, 4 GraphQL requests per iteration in each module)
+
+| Module | Load Profile | VUs | Requests Sent | Avg (ms) | P95 (ms) | Failure Rate (429) | Throughput (req/s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Boards** | Fixed (1 min) | 2 | 325 | 298 | 554 | 0.00 % | 5.64 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,154 | 218 | 694 | 63.38 % | 25.83 |
+| **Items** | Fixed (1 min) | 2 | 220 | 481 | 795 | 0.00 % | 3.60 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,476 | 188 | 650 | 76.21 % | 28.65 |
+| **Column Values** | Fixed (1 min) | 2 | 200 | 530 | 810 | 0.00 % | 3.30 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,294 | 206 | 693 | 76.68 % | 27.12 |
+
+> In this Postman version a `429` is not counted as an error but as a test failure (`Status code should be 200 ... got 429`, body `COMPLEXITY_BUDGET_EXHAUSTED` with `retry_in_seconds`), so the table uses the **Failure %** of each summary. In Column Values Ramp-up the Error % was 57.29 %, from the requests that depend on an item that could not be created after the budget ran out. With 2 VU no `429` appeared in any module. With 10 VU the first `429` arrived after ~80–95 s, once the ramp-up had reached 10 VU, and the average response time dropped to ~100–150 ms because rejected requests return faster than processed ones.
 
 Response time per operation (Jest performance tests of the Other Team, 30 requests with 3 in parallel)
 
@@ -671,6 +688,7 @@ Although `GET /v1/users/me` returns a single `0.38 KB` (`389 B`) bot-user JSON o
 
 - **Comparability of the runs:** The two teams did not run equivalent tests. The other team used the **Postman CLI local runner** with **1 to 20 VU** against a local app, DummyJSON and Monday.com, while Group 2 used the **Postman desktop app** with **3 to 5 VU** against Notion, and each module measured a different set of endpoints. The comparison is therefore about behaviour patterns (latency level, throughput ceiling, rate-limit model), not about which application is faster at the same load.
 - **Free plans on both teams:** Both teams ran their tests on the free plan of each platform, without any paid subscription, so the limits measured are the lowest ones each service offers. Notion scales its request limits to the workspace plan ([Notion - Request limits](https://developers.notion.com/reference/request-limits)), and monday.com gives free and trial accounts a smaller per-minute complexity budget (1,000,000 points) than paid plans (10,000,000 points) ([Azure Databricks - monday.com troubleshooting](https://learn.microsoft.com/azure/databricks/ingestion/lakeflow-connect/monday-com-troubleshoot)). With a paid plan, the `429` responses of both APIs would appear later and at a higher load.
+- **Same-tool comparison (Postman desktop app):** The runs of Dec 13 of the other team use the same tool and the same Ramp-up configuration (30 s) as Group 2. With a low load (2–3 VU) both APIs answer in a similar range, **298–530 ms** in monday.com and **353–498 ms** in Notion. The difference is the limit. Notion returned the first `429` after ~26–42 s with only 3 VU (about 3 req/s per token), while monday.com accepted 2 VU without errors and only rejected requests with 10 VU after ~80–95 s, when the per-minute complexity budget was exhausted (63–77 % failures).
 - **Network RTT and TLS overhead:** Local App requests traversed `localhost` loopback in **3–8 ms** Avg (`5–19 ms` P95), whereas cloud requests incurred DNS lookup, TLS termination, edge routing, and WAN round-trip latency—**174–219 ms** Avg on DummyJSON, **243–488 ms** on Monday.com, and **353–498 ms** on Notion API from Bolivia.
 - **Throughput capacity gap:** The Local App achieved **227.5–234.6 req/s** at 10 VU (`197.0 req/s` Ramp 1–20 VU, `0%` errors), compared to **39.7–60.3 req/s** on DummyJSON, **19.4 req/s** on Monday.com reads (dropping to **1.8 req/s** error-free on E2E item mutations), and **~3.0 req/s** effective successful throughput on Notion API.
 - **Rate-limiting architecture:**
@@ -736,7 +754,28 @@ _TODO_
 
 #### Kevin Uruchi Coarite - Pages
 
-_TODO_
+- **Implemented.** `tests/scenarios/pages/pages.performance.test.ts` (`TC_PAGES_PERF_001` to `TC_PAGES_PERF_007`) with the tools the framework already has. Vitest runs the cases and Axios through `RequestManager` measures `durationMs` on every response, so no new dependency was added. The cases reuse the Pages Business Layer (`PagesAPI`) and the hooks of the functional suites (`createParentPage`, `fullRow`, `cleanupCase`, `expectPageSchema`).
+- **Cases.**
+
+| ID | Endpoint | What It Measures |
+|---|---|---|
+| `TC_PAGES_PERF_001` | `GET /v1/pages/{id}` | Latency of reading a data source row |
+| `TC_PAGES_PERF_002` | `GET /v1/pages/{id}/properties/{property_id}` | Latency of reading one property item |
+| `TC_PAGES_PERF_003` | `POST /v1/pages` | Latency of creating pages, and POST schema of the last one |
+| `TC_PAGES_PERF_004` | `PATCH /v1/pages/{id}` | Latency of updating the title, and that the last value is the stored one |
+| `TC_PAGES_PERF_005` | `POST /v1/pages/{id}/move` | Latency of moving a page between two parents, and that it ends under the last one |
+| `TC_PAGES_PERF_006` | `GET /v1/pages/{id}` | Response time and size of a title-only page vs a row with every property type (Activity 2, point 2) |
+| `TC_PAGES_PERF_007` | `GET /v1/pages/{id}` | A burst of 15 parallel requests returns `429` with `rate_limited` and `Retry-After`, and the same request succeeds after waiting |
+
+- **Method.** Each endpoint is called `PERF_SAMPLES` times in sequence (8 by default) with `PERF_THROTTLE_MS` between calls (400 ms), so the run stays under the Notion limit of about 3 requests per second. A `429` is not a sample. It is counted apart, the case waits `Retry-After` and sends the request again, and only the `200` answers feed the statistics (avg, min, max, P90, P95 and average response size in bytes).
+- **SLA thresholds.** Avg <= 1,500 ms and P95 <= 3,000 ms (`PERF_AVG_MS`, `PERF_P95_MS`), the same as Blocks. The Postman results of Pages (avg ~384–498 ms, P95 ~479–1,016 ms) leave a margin of about 3x.
+- **Rate limit case.** Notion tolerates short bursts above the average, so a `429` is not guaranteed. When the burst does not reach the limit, `TC_PAGES_PERF_007` is reported as skipped instead of passed, the same rule the Postman collection uses.
+- **Output.** A summary line per endpoint in the log and `reports/pages-performance.json`, in the same report folder as `LogReporter`. All the pages created by the suite go to the trash with their two parent pages in `afterAll`.
+- **Verification.** The spec passes ESLint, Prettier and `tsc --noEmit`, and was run against a local mock of the Notion API (7 of 7 cases, including the `429` path with a rate-limited mock). Run against the real Notion workspace: 6 passed, 1 skipped (see screenshot).
+- **Limitation.** It is a sequential latency check, not a load generator. Concurrent virtual users still need Postman or a dedicated tool.
+- **Script.** `"test:perf:pages": "vitest run tests/scenarios/pages/pages.performance.test.ts"`.
+
+![Pages performance spec run - kevin](caps/kevin_uruchi/act3_performance.png)
 
 #### Karen Ivonne Cruz Alvarez - Blocks
 
@@ -866,9 +905,12 @@ Presentation link: [SQE III Final Defense — Notion REST API Automation Testing
 
 | Improvement | Files Changed | Reason | Evidence / PR |
 |---|---|---|---|
-| | | | |
-
-_TODO_
+| **Schema checks in the move and stateless suites** | `tests/scenarios/pages/pages.move.test.ts`<br>`tests/scenarios/pages/pages.stateless.test.ts` | Lab 06 feedback (Activity 2) pointed out that these two suites only checked status codes. Every case now validates the body with the Pages JSON schemas. | 4 Happy Path move cases call `expectPageSchema`, 6 Negative move cases and every stateless case call `expectErrorSchema`. |
+| **429 retry for the request under test** | `main/api/endpoints/pagesAPI.ts`<br>`tests/scenarios/pages/pages.performance.test.ts` | Lab 06 feedback (Activity 4) noted that the 429 fix was proposed but not applied. `PagesAPI` now enables the `RequestManager` retry (6 retries, `Retry-After`, 20 s cap) for every request, so a rate limit no longer fails a functional case. The performance spec turns it off with `retry429: false` because it measures the 429 itself. | Stateless suite run with a simulated limit of 1 req/s passed 24 of 24 cases (2 skipped by missing optional variables). |
+| **Pages dataset with GenAI procedure** | `main/api/resources/data/pages_dataset.json` (new)<br>`main/api/resources/data/pages_dataset.spec.md` (new)<br>`tests/hooks/pages/pagesHooks.ts`<br>`tests/scenarios/pages/pages.stateless.test.ts`<br>`tests/scenarios/pages/pages.post.test.ts` | Lab 04 feedback noted that Pages had no dataset and no GenAI prompt. The invalid IDs, malformed JSON bodies, empty IDs and injection payloads moved from the code to the dataset, and the spec documents the prompt, the review steps and the catalog. | 15 entries in 4 groups. `TC_PAGES_017`, `021`, `044`, `048`, `GET_012`, `GET_020` and `PATCH_019` read their values from `PAGES_DATA` with the same number of cases as before. |
+| **Pages API coverage script** | `scripts/pagesCoverage.ts` (new)<br>`package.json` (`coverage:pages`, `coverage:pages:report`) | Lab 06 feedback (Activity 1) noted that the coverage matrix lived in an external sheet. The script reads the Pages test files and builds the endpoint x status code matrix from the code, so the matrix always matches the suites. | 107 tests analyzed, 100 % of the endpoints and 76.9 % of the testable status codes (open gaps are 429 outside GET, 404 in move and 409 in PATCH). Output in `reports/pages-coverage.md`. |
+| **Coverage quality gates** | `vitest.config.mts`<br>`scripts/pagesCoverage.ts` | Lab 05 feedback (Activity 4) noted that `SchemaValidator`, `assertions` and `logReporter` had no unit tests. With those tests in place, thresholds now stop any drop. `SchemaValidator` and `assertions` must stay at 100 % and `logReporter` at 95 % (its CLI entry point only runs as a script). The Pages API coverage is checked locally with `npm run coverage:pages:report -- --min=70`, which ends with an error when the testable status code coverage drops below 70 %. | `npm run test:coverage` runs in the CI `quality` job, passes with 204 unit tests and fails when a threshold is not met. |
+| **README with setup, scripts and CI pipeline** | `README.md` | Lab 05 feedback (Activity 5) noted that the pipeline was not documented in the README. It now describes the setup, the `.env` variables, the three layers, the npm scripts, the tags, the reports, the datasets, the 429 handling and the CI jobs with their triggers. | `README.md` at the root of the repository. |
 
 
 #### Karen Ivonne Cruz Alvarez - Blocks
@@ -950,11 +992,11 @@ _TODO_
 
 | From | To | Feedback |
 |---|---|---|
-| | Kevin Uruchi Coarite | |
+| Gabriel Marcos Guaman Ortuño | Kevin Uruchi Coarite | **What went well**<br>Kevin designed the three-layer architecture (`core/`, `main/`, `tests/`) that the whole team used, and the Pages module was one of the most complete suites of the framework, with happy path, negative, boundary and E2E cases, soft checks and JSON schemas for every endpoint. He kept the Postman collection `Notion API - Pages` aligned with the Vitest code, so both tools describe the same tests. In Lab 07 he covered every part of his module, from the four load profiles and the `429` evidence to the performance spec `TC_PAGES_PERF_001` to `007`, and he also documented the `429` analysis and the comparison with the other team for the whole group.<br><br>**What didn't go well**<br>Some feedback items of the Pages module were carried over between labs. The dataset and GenAI procedure were missing in Lab 04, the coverage matrix stayed in an external sheet in Lab 06, and the `429` retry was proposed in Lab 06 but applied only in Lab 07. In Lab 04 the suite was also delivered outside `main` and 15 tests failed because of stale expectations. The Postman collection had more cases than the code at some point and had to be reduced.<br><br>**Needs rework**<br>The `429` retry now lives in `PagesAPI`. It would be better to move it to `RequestManager` as the default for every module and remove the fixed `350 ms` waits of the Pages hooks. The Pages suite is large, so its long helper file (`pagesHooks.ts`) could be split into smaller files by endpoint.<br><br>**What should we do differently**<br>Close each feedback item in the same lab where it is received, merge the Pages changes into `main` earlier in the week, and run the move cases that depend on Notion rules (descendant and trashed pages) against the real workspace before each delivery. |
 | | Karen Ivonne Cruz Alvarez | |
 | | Sebastián Pereyra | |
 | | Valentina Molina Bustillos | |
-| Gabriel Marcos Guaman Ortuño | Gabriel Marcos Guaman Ortuño | **What went well**<br>Splitting the Notion API framework into three layers (`core/`, `main/`, `tests/`) and dividing ownership by module worked well: I could take Users & OAuth from Postman/Newman to Vitest, Zod, and GenAI datasets while contributing the Pino logger and HTML/JSON `LogReporter` to the shared core. I learned the most when we moved from writing tests to measuring real behavior, such as API coverage, `core/` unit coverage, Postman load tests confirming Notion's ~3 req/s rate limit, and the Local vs. Cloud comparison. From my teammates I want to highlight Karen's strict Blocks schemas, coverage script, and performance spec; Kevin's three-layer architecture design and thorough Pages suite; Valentina's Singleton `RequestManager`, E2E/soft-assertion improvements, and 100% coverage on `assertions.ts` and `SchemaValidator.ts`; and Sebastián's Databases & Search modules, `DataFactory`, and documentation.<br><br>**What didn't go well**<br>Several updates, live runs, and screenshots reached `main` very close to each deadline, so parts of the documentation temporarily described work that was still in a branch or pending review. Also, Notion's ~3 req/s per-token limit and single-use OAuth codes triggered `429` rejections in load/parallel runs and left some conditional tests skipped in CI when optional tokens were missing.<br><br>**Needs rework**<br>Rate-limit handling (`429` with `Retry-After`) should be centralized inside `RequestManager` instead of relying on fixed `350 ms` per-module throttles. In addition, the Postman load collections used different endpoints and unmeasured Setup/Teardown `pm.sendRequest` calls per module, so a common baseline scenario would make results easier to compare.<br><br>**What should we do differently**<br>Open smaller pull requests earlier in the week, configure all required CI secrets (including restricted and read-only tokens) from the start, and verify before submitting that every execution, screenshot, and change mentioned in the report is already merged in `main`. |
+| Kevin Uruchi Coarite | Gabriel Marcos Guaman Ortuño | **What went well**<br>Gabriel took Users & OAuth from Postman and Newman to Vitest with Zod contracts, GenAI datasets, chained E2E flows and soft assertions, and his contributions to the shared core helped every module. The Pino logger and the `LogReporter` gave the team structured logs and an HTML report of errors, latency and `429` responses, which was used in the CI artifacts and in the load analysis. In Lab 07 he isolated the read-only Users endpoints in a clean Postman collection, ran the four load profiles plus a 200 VU stress run, and added the Users performance spec (`TC_USR_PERF_001` to `003`). He also led the cross-team comparison with payload size probes and consolidated the final presentation documents (`4.1`), which gave the group one clear view of the whole course.<br><br>**What didn't go well**<br>Some live runs and screenshots of Users & OAuth reached `main` close to the deadline, so the documentation described work that was still under review for a short time. The OAuth cases depend on single-use authorization codes and manual tokens, so several conditional tests were skipped in CI when those values were missing.<br><br>**Needs rework**<br>The load tests of Users cover only the three read-only endpoints, so the OAuth endpoints still have no performance data. The OAuth credentials could be refreshed automatically in a setup step, so the conditional cases run in every pipeline instead of being skipped.<br><br>**What should we do differently**<br>Configure every OAuth secret and optional token in CI from the start, open smaller pull requests earlier in the week, and keep the long documentation sections shorter so the main results are easier to find. |
 
 ---
 
@@ -968,5 +1010,5 @@ _TODO_
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
 | **Sebastián Pereyra** | | | |
-| **Kevin Uruchi** | | | |
+| **Kevin Uruchi** | Synchronized the Postman collection `Notion API - Pages` with the Vitest suite (61 code cases plus E2E flows, `postman/kevin_uruchi/Notion_API_Pages.postman_collection.json`) and executed the four load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`) on the five Pages endpoints, documenting response times and the `429` evidence. Documented for the whole group the applications that return `429` and the cause of the error (`1.2.1`, `1.2.2`). Reviewed and completed the cross-team comparison with Group 3 (monday.com GraphQL), restructuring `2.1` into the summary by application, Group 2 by module, monday.com by module and the reference baselines, adding the Pages analysis of response time vs amount of data (`2.2`) and the comparability notes of `2.3.2`. Implemented the Pages performance spec `tests/scenarios/pages/pages.performance.test.ts` (`TC_PAGES_PERF_001` to `007`) with the script `test:perf:pages`. Implemented the last framework improvements from the Lab 04 to Lab 06 feedback (schema checks in the move and stateless suites, `429` retry in `PagesAPI`, Pages dataset with its GenAI spec, `scripts/pagesCoverage.ts`, coverage thresholds for `SchemaValidator`, `assertions` and `logReporter`, and the project `README.md`), and wrote the team feedback of `5.2`. | Activity 1.1 (`1.1.2`), Activity 1.2 (`1.2.1`, `1.2.2`, `1.2.3`), Activity 2 (`2.1`, `2.2`, `2.3.2`), Activity 3 (`3.2.3`), Activity 4 (`4.2`), Activity 5 (`5.2`) | All assigned sections complete. Performance spec run against the real Notion workspace with 6 passed and 1 skipped. Screenshots in `caps/kevin_uruchi/` (`load_test_01..04.png`, `429_01..02.png`, `act3_performance.png`). |
 
