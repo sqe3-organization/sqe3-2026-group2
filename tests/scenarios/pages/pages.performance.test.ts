@@ -53,6 +53,8 @@ const PERF_THROTTLE_MS = num('PERF_THROTTLE_MS', 400);
 const PERF_AVG_MS = num('PERF_AVG_MS', 1500);
 const PERF_P95_MS = num('PERF_P95_MS', 3000);
 const MAX_429_RETRIES = 6;
+// The cases count and wait the 429 themselves, so the automatic retry of PagesAPI is turned off
+const NO_RETRY = { retry429: false };
 const BURST_SIZE = 15;
 
 interface PerfStats {
@@ -236,7 +238,7 @@ describe(
       async () => {
         startFlow('TC_PAGES_PERF_001');
         const s = await measure('TC_PAGES_PERF_001', 'GET /v1/pages/{id}', () =>
-          pagesAPI.getPage(rowId)
+          pagesAPI.getPage(rowId, undefined, NO_RETRY)
         );
         latencyChecks(s);
         assertChecks();
@@ -251,7 +253,7 @@ describe(
         const s = await measure(
           'TC_PAGES_PERF_002',
           'GET /v1/pages/{id}/properties/{property_id}',
-          () => pagesAPI.getPageProperty(smallPageId, titlePropId)
+          () => pagesAPI.getPageProperty(smallPageId, titlePropId, undefined, NO_RETRY)
         );
         latencyChecks(s);
         assertChecks();
@@ -268,12 +270,15 @@ describe(
           'TC_PAGES_PERF_003',
           'POST /v1/pages',
           (i) =>
-            pagesAPI.createPage({
-              parent: PARENT(parentA),
-              properties: {
-                title: { title: [{ text: { content: uniq(`QA perf create ${i + 1}`) } }] },
+            pagesAPI.createPage(
+              {
+                parent: PARENT(parentA),
+                properties: {
+                  title: { title: [{ text: { content: uniq(`QA perf create ${i + 1}`) } }] },
+                },
               },
-            }),
+              NO_RETRY
+            ),
           (res) => {
             lastBody = res.data;
           }
@@ -294,13 +299,17 @@ describe(
         let lastTitle = '';
         const s = await measure('TC_PAGES_PERF_004', 'PATCH /v1/pages/{id}', (i) => {
           lastTitle = `QA perf title ${i + 1}`;
-          return pagesAPI.updatePage(smallPageId, {
-            properties: { title: { title: [{ text: { content: lastTitle } }] } },
-          });
+          return pagesAPI.updatePage(
+            smallPageId,
+            {
+              properties: { title: { title: [{ text: { content: lastTitle } }] } },
+            },
+            NO_RETRY
+          );
         });
         latencyChecks(s);
         // Data integrity: the last update is the stored value
-        const g = await pagesAPI.getPage(smallPageId);
+        const g = await pagesAPI.getPage(smallPageId, undefined, NO_RETRY);
         check('The page should keep the title of the last update', () => {
           const t = (g.data?.properties?.title?.title ?? [])
             .map((x: { plain_text: string }) => x.plain_text)
@@ -318,10 +327,14 @@ describe(
         startFlow('TC_PAGES_PERF_005');
         // Alternate between parent B and parent A, so every sample is a real move
         const s = await measure('TC_PAGES_PERF_005', 'POST /v1/pages/{id}/move', (i) =>
-          pagesAPI.movePage(smallPageId, { parent: PARENT(i % 2 === 0 ? parentB : parentA) })
+          pagesAPI.movePage(
+            smallPageId,
+            { parent: PARENT(i % 2 === 0 ? parentB : parentA) },
+            NO_RETRY
+          )
         );
         latencyChecks(s);
-        const g = await pagesAPI.getPage(smallPageId);
+        const g = await pagesAPI.getPage(smallPageId, undefined, NO_RETRY);
         const expectedParent = (PERF_SAMPLES - 1) % 2 === 0 ? parentB : parentA;
         check('The page should end under the parent of the last move', () => {
           expect(String(g.data?.parent?.page_id).replace(/-/g, '')).to.eql(
@@ -338,10 +351,10 @@ describe(
       async () => {
         startFlow('TC_PAGES_PERF_006');
         const small = await measure('TC_PAGES_PERF_006', 'GET small page (title only)', () =>
-          pagesAPI.getPage(smallPageId)
+          pagesAPI.getPage(smallPageId, undefined, NO_RETRY)
         );
         const big = await measure('TC_PAGES_PERF_006', 'GET row (every property type)', () =>
-          pagesAPI.getPage(rowId)
+          pagesAPI.getPage(rowId, undefined, NO_RETRY)
         );
         latencyChecks(small);
         latencyChecks(big);
@@ -365,7 +378,9 @@ describe(
         const c = startFlow('TC_PAGES_PERF_007');
         // BURST_SIZE parallel reads, without throttle or retry, on purpose above ~3 req/s
         const burst = await Promise.all(
-          Array.from({ length: BURST_SIZE }, () => pagesAPI.getPage(smallPageId))
+          Array.from({ length: BURST_SIZE }, () =>
+            pagesAPI.getPage(smallPageId, undefined, NO_RETRY)
+          )
         );
         const limited = burst.filter((r) => r.status === 429);
         Logger.info(`[PagesPerf] Burst of ${BURST_SIZE}: ${limited.length} answered 429`);
@@ -405,7 +420,7 @@ describe(
         });
         // Recovery: after waiting Retry-After the same request is accepted again
         await sleep(Math.max(...limited.map(retryAfterMs)));
-        const after = await pagesAPI.getPage(smallPageId);
+        const after = await pagesAPI.getPage(smallPageId, undefined, NO_RETRY);
         check('After Retry-After the same request should return 200', () => {
           expect(after.status).to.eql(200);
         });

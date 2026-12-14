@@ -46,6 +46,8 @@
     "test:databases:report": "vitest run tests/scenarios/databases tests/scenarios/search --reporter=verbose --reporter=junit --reporter=json --outputFile.junit=reports/databases-junit.xml --outputFile.json=reports/databases-report.json",
     "test:search": "vitest run tests/scenarios/search/search.test.ts",
     "coverage:databases": "tsx scripts/databasesCoverage.ts",
+    "coverage:pages": "tsx scripts/pagesCoverage.ts",
+    "coverage:pages:report": "tsx scripts/pagesCoverage.ts --md",
     "test:comments": "vitest run --project scenarios tests/scenarios/comments",
     "test:comments:smoke": "vitest run --project scenarios tests/scenarios/comments --tags-filter=p1",
     "test:comments:regression": "vitest run --project scenarios tests/scenarios/comments",

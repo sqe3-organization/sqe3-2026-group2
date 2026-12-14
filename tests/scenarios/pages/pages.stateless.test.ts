@@ -7,7 +7,14 @@ import {
 import { DataFactory } from '../../../core/utils/dataFactory';
 import { Logger } from '../../../core/utils/logger';
 import { PagesAPI } from '../../../main/api/endpoints/pagesAPI';
-import { BAD_UUIDS, PAGES_SLA_MS, env, sleep } from '../../hooks/pages/pagesHooks';
+import {
+  BAD_UUIDS,
+  PAGES_DATA,
+  PAGES_SLA_MS,
+  env,
+  sleep,
+  expectErrorSchema,
+} from '../../hooks/pages/pagesHooks';
 
 const pagesAPI = new PagesAPI();
 
@@ -17,6 +24,11 @@ const UNSHARED_PAGE_ID = env('unsharedPageId');
 const titleProperty = (content: string) => ({
   title: { title: [{ type: 'text', text: { content } }] },
 });
+
+// Data-driven values from main/api/resources/data/pages_dataset.json
+const [unclosedJson, ...otherMalformedBodies] = PAGES_DATA.malformedJsonBodies;
+const emptyParentId = PAGES_DATA.emptyIds.find((d) => d.usedBy.includes('TC_PAGES_044'))!;
+const emptyPathId = PAGES_DATA.emptyIds.find((d) => d.usedBy.includes('TC_PAGES_GET_020'))!;
 
 // Removes UUIDs from an error message so two 404 messages can be compared
 const withoutIds = (message: string) =>
@@ -75,13 +87,15 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
       'TC_PAGES_017 - [Negative] Reject malformed JSON body "{" with invalid_json (400)',
       { tags: ['negative', 'p3'] },
       async () => {
-        const res = track(await pagesAPI.createPage('{'));
+        const res = track(await pagesAPI.createPage(unclosedJson.value));
 
         assertNotionErrorContract(res, 400, 'invalid_json');
+
+        expectErrorSchema(res.data);
       }
     );
 
-    it.each(['', '{"parent":{},}', 'not json'])(
+    it.each(otherMalformedBodies.map((d) => d.value))(
       'TC_PAGES_017 - [Negative] Reject malformed JSON body variant %j (400)',
       { tags: ['negative', 'p3'] },
       async (rawBody) => {
@@ -90,6 +104,7 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         expect(res.status).toBe(400);
         assertCommonHeadersAndSla(res);
         expect(res.data.object).toBe('error');
+        expectErrorSchema(res.data);
       }
     );
 
@@ -100,6 +115,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const res = track(await pagesAPI.createPage({ properties: titleProperty('no parent') }));
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -112,6 +129,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         );
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -127,6 +146,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         );
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -142,6 +163,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         );
 
         assertNotionErrorContract(res, 404, 'object_not_found');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -150,10 +173,15 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
       { tags: ['boundary', 'p3'] },
       async () => {
         const res = track(
-          await pagesAPI.createPage({ parent: { page_id: '' }, properties: titleProperty('x') })
+          await pagesAPI.createPage({
+            parent: { page_id: emptyParentId.value },
+            properties: titleProperty('x'),
+          })
         );
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
   });
@@ -169,6 +197,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const res = track(await pagesAPI.getPage(badId));
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -179,6 +209,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const res = track(await pagesAPI.getPage(DataFactory.uuid()));
 
         assertNotionErrorContract(res, 404, 'object_not_found');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -186,14 +218,15 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
       'TC_PAGES_GET_020 - [Boundary] Handle an empty page ID in the path without a 5xx error (400/404)',
       { tags: ['boundary', 'p3'] },
       async () => {
-        const res = track(await pagesAPI.getPage(''));
+        const res = track(await pagesAPI.getPage(emptyPathId.value));
 
-        expect([400, 404]).toContain(res.status);
+        expect(emptyPathId.expectedStatus).toContain(res.status);
         expect(res.status).toBeLessThan(500);
         assertCommonHeadersAndSla(res);
         expect(res.data.object).toBe('error');
         expect(typeof res.data.message).toBe('string');
         expect(res.data.message.length).toBeGreaterThan(0);
+        expectErrorSchema(res.data);
       }
     );
   });
@@ -209,6 +242,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const res = track(await pagesAPI.getPageProperty(DataFactory.uuid(), 'title'));
 
         assertNotionErrorContract(res, 404, 'object_not_found');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -221,6 +256,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const unshared = track(await pagesAPI.getPageProperty(UNSHARED_PAGE_ID, 'title'));
 
         assertNotionErrorContract(unshared, 404, 'object_not_found');
+
+        expectErrorSchema(unshared.data);
         expect(unshared.data.code).toBe(missing.data.code);
         expect(withoutIds(unshared.data.message)).toBe(withoutIds(missing.data.message));
       }
@@ -238,6 +275,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const res = track(await pagesAPI.updatePage(badId, { properties: {} }));
 
         assertNotionErrorContract(res, 400, 'validation_error');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -250,6 +289,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         );
 
         assertNotionErrorContract(res, 404, 'object_not_found');
+
+        expectErrorSchema(res.data);
       }
     );
 
@@ -263,6 +304,8 @@ describe('Pages API — Stateless tests without preconditions', { tags: ['pages'
         const unshared = track(await pagesAPI.updatePage(UNSHARED_PAGE_ID, body));
 
         assertNotionErrorContract(unshared, 404, 'object_not_found');
+
+        expectErrorSchema(unshared.data);
         expect(unshared.data.code).toBe(missing.data.code);
         expect(withoutIds(unshared.data.message)).toBe(withoutIds(missing.data.message));
       }

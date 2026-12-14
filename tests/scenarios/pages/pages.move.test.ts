@@ -26,6 +26,8 @@ import {
   inQuery,
   commonChecks,
   authFails,
+  expectPageSchema,
+  expectErrorSchema,
 } from '../../hooks/pages/pagesHooks';
 
 describe(
@@ -83,6 +85,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Response schema should be valid (page object)', () => {
+            expectPageSchema(res.data);
+          });
           check('Status code should be 200', () => {
             expect(res.status).to.eql(200);
           });
@@ -148,6 +153,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Response schema should be valid (page object)', () => {
+            expectPageSchema(res.data);
+          });
           check('Status code should be 200', () => {
             expect(res.status).to.eql(200);
           });
@@ -244,6 +252,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Response schema should be valid (page object)', () => {
+            expectPageSchema(res.data);
+          });
           check('Status code should be 200', () => {
             expect(res.status).to.eql(200);
           });
@@ -344,6 +355,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Response schema should be valid (page object)', () => {
+            expectPageSchema(res.data);
+          });
           check('Status code should be 200', () => {
             expect(res.status).to.eql(200);
           });
@@ -420,6 +434,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be 401', () => {
             expect(res.status).to.eql(401);
           });
@@ -510,6 +527,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be 400', () => {
             expect(res.status).to.eql(400);
           });
@@ -526,6 +546,7 @@ describe(
               expect(r.code, 'status').to.eql(400);
               expect(r.json.object).to.eql('error');
               expect(r.json.code).to.eql('validation_error');
+              expectErrorSchema(r.json);
             });
           }
           const g = await send('GET', `${pagesPath}/${id}`, null);
@@ -583,6 +604,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be 400', () => {
             expect(res.status).to.eql(400);
           });
@@ -657,6 +681,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be one of the expected codes', () => {
             expect([400]).to.include(res.status);
           });
@@ -712,6 +739,9 @@ describe(
         const id = cv.get('pageId');
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be one of the expected codes', () => {
             expect([400]).to.include(res.status);
           });
@@ -792,6 +822,9 @@ describe(
         // ASSERTIONS, DATA INTEGRITY AND CLEANUP
         try {
           commonChecks(res);
+          check('Error schema should be valid', () => {
+            expectErrorSchema(res.data);
+          });
           check('Status code should be one of the expected codes', () => {
             expect([400]).to.include(res.status);
           });

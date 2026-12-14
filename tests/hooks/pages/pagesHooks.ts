@@ -14,6 +14,7 @@ import pagePostSchema from '../../../main/api/resources/schemas/pages/pages_post
 import pagePatchSchema from '../../../main/api/resources/schemas/pages/pages_patch_schema.json';
 import pageErrorSchema from '../../../main/api/resources/schemas/pages/pages_negative_schema.json';
 import pagePropertySchema from '../../../main/api/resources/schemas/pages/pages_property_schema.json';
+import pagesDataset from '../../../main/api/resources/data/pages_dataset.json';
 import {
   CaseContext,
   PageResponse,
@@ -190,7 +191,28 @@ export async function waitFor(fn: () => Promise<boolean>, tries?: number, ms?: n
 export const uniq = (p: string) => p + '-' + DataFactory.text(6).toLowerCase();
 export const uuid = () => DataFactory.uuid();
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const BAD_UUIDS = ['123', 'not-a-uuid', 'a'.repeat(31), 'a'.repeat(33)];
+
+// ---------------------------------------------------------------------------
+// Data-driven test data (main/api/resources/data/pages_dataset.json, see pages_dataset.spec.md)
+// ---------------------------------------------------------------------------
+export interface PagesDataEntry {
+  value: string;
+  category: string;
+  description: string;
+  expectedStatus?: number | number[];
+  expectedCode?: string | null;
+  usedBy: string[];
+}
+
+export const PAGES_DATA = pagesDataset as {
+  invalidPageIds: PagesDataEntry[];
+  malformedJsonBodies: PagesDataEntry[];
+  emptyIds: (PagesDataEntry & { target: string })[];
+  literalTextPayloads: PagesDataEntry[];
+};
+
+/** Invalid page IDs (TC_PAGES_021, TC_PAGES_GET_012, TC_PAGES_PATCH_019). */
+export const BAD_UUIDS = PAGES_DATA.invalidPageIds.map((d) => d.value);
 
 /** Full header set, used when a check needs a custom Authorization scheme. */
 export const hdr = (t?: string): Record<string, string> => ({
