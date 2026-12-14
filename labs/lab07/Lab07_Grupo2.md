@@ -194,7 +194,7 @@ Endpoints included in the collection (`Notion API - Databases & Search (Performa
 Observations
 
 - All four Postman runs reported 0% errors and 0% failures; none produced an HTTP 429 response.
-- Average response time ranged from 437 to 461 ms. Ramp-up had the highest P95 (753 ms), while Peak had the lowest (591 ms).
+- Average response time ranged from 437 to 461 ms. Spike had the highest P95 (852 ms), while Peak had the lowest (591 ms).
 - Throughput ranged from 0.83 to 1.79 requests/s; Fixed was highest and Peak lowest.
 - These runs do not provide a `Retry-After` value. A separate request must receive HTTP 429 before the header can be recorded.
 
@@ -485,7 +485,7 @@ The main comparison is between the two applications under test, the **Notion API
 | Application | Role | Hosting | VUs | Avg (ms) | P95 (ms) | Error Rate | Max Throughput (req/s) | Rate-Limit Model |
 |---|---|---|---:|---:|---:|---:|---:|---|
 | **Notion API** | **Application under test (Group 2)** | **Cloud** | **3–5** | **353–498** | **426–1,016** | **0–66.03 %** | **7.48** | **~3 req/s per integration token** |
-| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–488** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
+| **monday.com GraphQL** | **Application under test (Other Team)** | **Cloud** | **1–20** | **150–530** | **205–812** | **0–98.00 %** | **53.00** | **Complexity budget per minute** |
 | Local App | Reference baseline (Other Team) | Local | 1–20 | 3–8 | 5–19 | 0 % (86.70 % with `RATE_LIMIT=20`) | 234.60 | None by default, own middleware optional |
 | DummyJSON | Reference baseline (Other Team) | Cloud | 1–20 | 174–219 | 181–338 | 0–23.40 % | 60.30 | Light public throttling |
 
@@ -507,6 +507,10 @@ The main comparison is between the two applications under test, the **Notion API
 | | Spike (1 min) | 5 | 439 | 1,001 | 23.81 % | 0.95* |
 | **Data Sources / Comments / File Uploads** | Fixed (1 min) | 3 | 353 | 541 | 61.29 % | 7.48 |
 | | Spike (1 min) | 5 | 405 | 781 | 20.00 % | 3.62 |
+| **Databases & Search** | Fixed (1 min) | 3 | 450 | 767 | 0.00 % | 1.79 |
+| | Ramp-up (2 min, 30 s) | 3 | 450 | 753 | 0.00 % | 1.45 |
+| | Spike (1 min) | 5 | 461 | 852 | 0.00 % | 0.89 |
+| | Peak (2 min) | 3 | 437 | 591 | 0.00 % | 0.83 |
 
 > \* In the `Pages` and `Blocks` collections, Postman reports only the 5 measured main requests per iteration, while the pre-request Setup and test-script Teardown (`pm.sendRequest`) add ~14–20+ unmeasured calls per iteration against the same Notion token quota. P95 values are copied from each Postman summary.
 
@@ -528,6 +532,19 @@ Postman load runs grouped by module. "General reads" are read-only queries that 
 | | `colval-fixed-5` (Dec 10) | Fixed (2 min) | 5 | 182 | 205 | 97.40 % | 24.80 |
 | | `colval-ramp-10` (Dec 10) | Ramp-up (2 min) | 1–10 | 188 | 229 | 98.00 % | 31.40 |
 | | `colval-spike-20` (Dec 10) | Spike (2 min) | 2–20 | 211 | 329 | 97.10 % | 16.50 |
+
+Postman desktop performance runs (Dec 13, same tool as Group 2, 4 GraphQL requests per iteration in each module)
+
+| Module | Load Profile | VUs | Requests Sent | Avg (ms) | P95 (ms) | Failure Rate (429) | Throughput (req/s) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Boards** | Fixed (1 min) | 2 | 325 | 298 | 554 | 0.00 % | 5.64 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,154 | 218 | 694 | 63.38 % | 25.83 |
+| **Items** | Fixed (1 min) | 2 | 220 | 481 | 795 | 0.00 % | 3.60 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,476 | 188 | 650 | 76.21 % | 28.65 |
+| **Column Values** | Fixed (1 min) | 2 | 200 | 530 | 810 | 0.00 % | 3.30 |
+| | Ramp-up (2 min, 30 s) | 10 | 3,294 | 206 | 693 | 76.68 % | 27.12 |
+
+> In this Postman version a `429` is not counted as an error but as a test failure (`Status code should be 200 ... got 429`, body `COMPLEXITY_BUDGET_EXHAUSTED` with `retry_in_seconds`), so the table uses the **Failure %** of each summary. In Column Values Ramp-up the Error % was 57.29 %, from the requests that depend on an item that could not be created after the budget ran out. With 2 VU no `429` appeared in any module. With 10 VU the first `429` arrived after ~80–95 s, once the ramp-up had reached 10 VU, and the average response time dropped to ~100–150 ms because rejected requests return faster than processed ones.
 
 Response time per operation (Jest performance tests of the Other Team, 30 requests with 3 in parallel)
 
@@ -671,6 +688,7 @@ Although `GET /v1/users/me` returns a single `0.38 KB` (`389 B`) bot-user JSON o
 
 - **Comparability of the runs:** The two teams did not run equivalent tests. The other team used the **Postman CLI local runner** with **1 to 20 VU** against a local app, DummyJSON and Monday.com, while Group 2 used the **Postman desktop app** with **3 to 5 VU** against Notion, and each module measured a different set of endpoints. The comparison is therefore about behaviour patterns (latency level, throughput ceiling, rate-limit model), not about which application is faster at the same load.
 - **Free plans on both teams:** Both teams ran their tests on the free plan of each platform, without any paid subscription, so the limits measured are the lowest ones each service offers. Notion scales its request limits to the workspace plan ([Notion - Request limits](https://developers.notion.com/reference/request-limits)), and monday.com gives free and trial accounts a smaller per-minute complexity budget (1,000,000 points) than paid plans (10,000,000 points) ([Azure Databricks - monday.com troubleshooting](https://learn.microsoft.com/azure/databricks/ingestion/lakeflow-connect/monday-com-troubleshoot)). With a paid plan, the `429` responses of both APIs would appear later and at a higher load.
+- **Same-tool comparison (Postman desktop app):** The runs of Dec 13 of the other team use the same tool and the same Ramp-up configuration (30 s) as Group 2. With a low load (2–3 VU) both APIs answer in a similar range, **298–530 ms** in monday.com and **353–498 ms** in Notion. The difference is the limit. Notion returned the first `429` after ~26–42 s with only 3 VU (about 3 req/s per token), while monday.com accepted 2 VU without errors and only rejected requests with 10 VU after ~80–95 s, when the per-minute complexity budget was exhausted (63–77 % failures).
 - **Network RTT and TLS overhead:** Local App requests traversed `localhost` loopback in **3–8 ms** Avg (`5–19 ms` P95), whereas cloud requests incurred DNS lookup, TLS termination, edge routing, and WAN round-trip latency—**174–219 ms** Avg on DummyJSON, **243–488 ms** on Monday.com, and **353–498 ms** on Notion API from Bolivia.
 - **Throughput capacity gap:** The Local App achieved **227.5–234.6 req/s** at 10 VU (`197.0 req/s` Ramp 1–20 VU, `0%` errors), compared to **39.7–60.3 req/s** on DummyJSON, **19.4 req/s** on Monday.com reads (dropping to **1.8 req/s** error-free on E2E item mutations), and **~3.0 req/s** effective successful throughput on Notion API.
 - **Rate-limiting architecture:**
