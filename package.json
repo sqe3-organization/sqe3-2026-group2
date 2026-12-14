@@ -32,6 +32,7 @@
     "test:pages:failfast": "vitest run tests/scenarios/pages --bail=1",
     "test:pages:smoke:failfast": "vitest run tests/scenarios/pages --tags-filter=p1 --bail=1",
     "test:pages:parallel": "vitest run tests/scenarios/pages --file-parallelism --max-workers=3",
+    "test:perf:pages": "vitest run tests/scenarios/pages/pages.performance.test.ts",
     "test:regression:parallel": "vitest run --project scenarios --file-parallelism --max-workers=3",
     "test:blocks": "vitest run tests/scenarios/blocks",
     "test:databases": "vitest run tests/scenarios/databases tests/scenarios/search",

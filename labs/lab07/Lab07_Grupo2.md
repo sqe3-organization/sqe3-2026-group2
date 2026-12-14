@@ -754,7 +754,28 @@ _TODO_
 
 #### Kevin Uruchi Coarite - Pages
 
-_TODO_
+- **Implemented.** `tests/scenarios/pages/pages.performance.test.ts` (`TC_PAGES_PERF_001` to `TC_PAGES_PERF_007`) with the tools the framework already has. Vitest runs the cases and Axios through `RequestManager` measures `durationMs` on every response, so no new dependency was added. The cases reuse the Pages Business Layer (`PagesAPI`) and the hooks of the functional suites (`createParentPage`, `fullRow`, `cleanupCase`, `expectPageSchema`).
+- **Cases.**
+
+| ID | Endpoint | What It Measures |
+|---|---|---|
+| `TC_PAGES_PERF_001` | `GET /v1/pages/{id}` | Latency of reading a data source row |
+| `TC_PAGES_PERF_002` | `GET /v1/pages/{id}/properties/{property_id}` | Latency of reading one property item |
+| `TC_PAGES_PERF_003` | `POST /v1/pages` | Latency of creating pages, and POST schema of the last one |
+| `TC_PAGES_PERF_004` | `PATCH /v1/pages/{id}` | Latency of updating the title, and that the last value is the stored one |
+| `TC_PAGES_PERF_005` | `POST /v1/pages/{id}/move` | Latency of moving a page between two parents, and that it ends under the last one |
+| `TC_PAGES_PERF_006` | `GET /v1/pages/{id}` | Response time and size of a title-only page vs a row with every property type (Activity 2, point 2) |
+| `TC_PAGES_PERF_007` | `GET /v1/pages/{id}` | A burst of 15 parallel requests returns `429` with `rate_limited` and `Retry-After`, and the same request succeeds after waiting |
+
+- **Method.** Each endpoint is called `PERF_SAMPLES` times in sequence (8 by default) with `PERF_THROTTLE_MS` between calls (400 ms), so the run stays under the Notion limit of about 3 requests per second. A `429` is not a sample. It is counted apart, the case waits `Retry-After` and sends the request again, and only the `200` answers feed the statistics (avg, min, max, P90, P95 and average response size in bytes).
+- **SLA thresholds.** Avg <= 1,500 ms and P95 <= 3,000 ms (`PERF_AVG_MS`, `PERF_P95_MS`), the same as Blocks. The Postman results of Pages (avg ~384–498 ms, P95 ~479–1,016 ms) leave a margin of about 3x.
+- **Rate limit case.** Notion tolerates short bursts above the average, so a `429` is not guaranteed. When the burst does not reach the limit, `TC_PAGES_PERF_007` is reported as skipped instead of passed, the same rule the Postman collection uses.
+- **Output.** A summary line per endpoint in the log and `reports/pages-performance.json`, in the same report folder as `LogReporter`. All the pages created by the suite go to the trash with their two parent pages in `afterAll`.
+- **Verification.** The spec passes ESLint, Prettier and `tsc --noEmit`, and was run against a local mock of the Notion API (7 of 7 cases, including the `429` path with a rate-limited mock). Run against the real Notion workspace: 6 passed, 1 skipped (see screenshot).
+- **Limitation.** It is a sequential latency check, not a load generator. Concurrent virtual users still need Postman or a dedicated tool.
+- **Script.** `"test:perf:pages": "vitest run tests/scenarios/pages/pages.performance.test.ts"`.
+
+![Pages performance spec run - kevin](caps/kevin_uruchi/act3_performance.png)
 
 #### Karen Ivonne Cruz Alvarez - Blocks
 
