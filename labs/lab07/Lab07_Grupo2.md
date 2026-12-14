@@ -243,8 +243,6 @@ Endpoints included in the collection
 - `PATCH /v1/data_sources/{data_source_id}`
 - `POST /v1/data_sources/{data_source_id}/query`
 
-Observations
-
 ## Observations
 
 ### Response time
@@ -795,7 +793,23 @@ _TODO_
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
 
-_TODO_
+- **Proposal:** Implement a suite of sequential latency checks (`tests/scenarios/comments/comments.performance.test.ts`, `tests/scenarios/fileUploads/fileUploads.performance.test.ts`, and `tests/scenarios/dataSources/dataSources.performance.test.ts`) using the existing framework stack: Vitest, Axios via `RequestManager` (`durationMs`), and the Zod schemas. No new dependencies (like k6 or Artillery) are required.
+- **Scope:** Focus on the most representative endpoints: 
+  - `POST /v1/comments` (write operation)
+  - `GET /v1/comments?block_id={id}` (read operation)
+  - `POST /v1/file_uploads` + `POST /v1/file_uploads/{id}/send` (multipart upload overhead)
+  - `POST /v1/data_sources/{id}/query` (query engine latency with filters and sorts)
+- **Method:** Execute `8` sequential samples per endpoint (`PERF_SAMPLES`), spaced by `350 ms` (`PERF_THROTTLE_MS`) to respect Notion's ~3 req/s limit. Separate any `429` responses, read the `Retry-After` header, and retry, ensuring only `200 OK` responses feed the statistics (`avg`, `P90`, `P95`, `min`, `max`, `response size`).
+- **SLA Thresholds:** Calibrated with a ~3x margin over the Postman load baselines (`avg ~353-405 ms`, `P95 ~546-731 ms`). Proposed: `avg <= 1,200 ms` and `P95 <= 2,000 ms` (`PERF_AVG_MS`, `PERF_P95_MS`).
+- **Special Case - File Uploads:** The file upload `send` endpoint must be tested with a dedicated timeout threshold, as it involves multipart boundaries and network transfer time.
+- **Output:** Log a summary table via `Logger` and generate `reports/comments-performance.json`, `reports/fileUploads-performance.json`, and `reports/dataSources-performance.json` in the shared `reports/` folder.
+- **Limitations:** This is a sequential latency regression check, not a concurrent load generator. For multi-VU load profiles (Fixed, Ramp-up, Spike), Postman remains the primary tool.
+- **Proposed scripts (package.json):**
+```bash
+  "test:perf:comments": "vitest run tests/scenarios/comments/comments.performance.test.ts",
+  "test:perf:fileUploads": "vitest run tests/scenarios/fileUploads/fileUploads.performance.test.ts",
+  "test:perf:dataSources": "vitest run tests/scenarios/dataSources/dataSources.performance.test.ts"
+```
 
 
 #### Gabriel Marcos Guaman Ortuño - Users & OAuth
