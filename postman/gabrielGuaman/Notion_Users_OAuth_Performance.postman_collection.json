@@ -1,0 +1,194 @@
+{
+  "info": {
+    "_postman_id": "8e4f2c1a-7b3d-4a9e-9c51-6f2d8a3b4c70",
+    "name": "Notion Users & OAuth - Performance (Lab 07)",
+    "description": "Read-only, non-mutating happy-path (200 OK) performance testing collection for Gabriel Marcos Guaman Ortuño (Users & OAuth module — Lab 07 Activity 1.1). Contains the 3 read-only Users endpoints executed across all 4 load profiles (Fixed, Ramp-up, Spike, Peak). Excludes 4xx negative cases and OAuth endpoints (/v1/oauth/token, /v1/oauth/revoke, /v1/oauth/introspect) to avoid token mutation and non-performance 401 failures. Logs Retry-After header on HTTP 429 for Activity 1.2.3 rate-limit evidence.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "USERS-01 - Retrieve Bot User",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 429) {",
+              "  console.warn('[USERS-01] HTTP 429 Rate Limited | Retry-After:', pm.response.headers.get('Retry-After'));",
+              "}",
+              "pm.test('Status is 200 OK', function () {",
+              "  pm.expect(pm.response.code).to.eql(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "  const json = pm.response.json();",
+              "  pm.test('Response object is user', function () {",
+              "    pm.expect(json.object).to.eql('user');",
+              "  });",
+              "  if (!pm.environment.get('bot_user_id') && json.id) {",
+              "    pm.environment.set('bot_user_id', json.id);",
+              "  }",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/users/me",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "users",
+            "me"
+          ]
+        },
+        "description": "Retrieves the authenticated integration bot user (GET /v1/users/me) and seeds bot_user_id if empty."
+      },
+      "response": []
+    },
+    {
+      "name": "USERS-02 - List All Users",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 429) {",
+              "  console.warn('[USERS-02] HTTP 429 Rate Limited | Retry-After:', pm.response.headers.get('Retry-After'));",
+              "}",
+              "pm.test('Status is 200 OK', function () {",
+              "  pm.expect(pm.response.code).to.eql(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "  const json = pm.response.json();",
+              "  pm.test('Response is a list with results array', function () {",
+              "    pm.expect(json.object).to.eql('list');",
+              "    pm.expect(Array.isArray(json.results)).to.be.true;",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/users?page_size=10",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "users"
+          ],
+          "query": [
+            {
+              "key": "page_size",
+              "value": "10"
+            }
+          ]
+        },
+        "description": "Lists workspace users with page_size=10 (GET /v1/users?page_size=10)."
+      },
+      "response": []
+    },
+    {
+      "name": "USERS-03 - Retrieve User by ID",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.response.code === 429) {",
+              "  console.warn('[USERS-03] HTTP 429 Rate Limited | Retry-After:', pm.response.headers.get('Retry-After'));",
+              "}",
+              "pm.test('Status is 200 OK', function () {",
+              "  pm.expect(pm.response.code).to.eql(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "  const json = pm.response.json();",
+              "  pm.test('Response matches bot_user_id', function () {",
+              "    pm.expect(json.object).to.eql('user');",
+              "    pm.expect(json.id).to.eql(pm.environment.get('bot_user_id'));",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{NOTION_TOKEN}}",
+            "type": "text"
+          },
+          {
+            "key": "Notion-Version",
+            "value": "{{NOTION_VERSION}}",
+            "type": "text"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": {
+          "raw": "{{BASE_URL}}/v1/users/{{bot_user_id}}",
+          "host": [
+            "{{BASE_URL}}"
+          ],
+          "path": [
+            "v1",
+            "users",
+            "{{bot_user_id}}"
+          ]
+        },
+        "description": "Retrieves a specific user by UUID using bot_user_id seeded by USERS-01 (GET /v1/users/{{bot_user_id}})."
+      },
+      "response": []
+    }
+  ]
+}
