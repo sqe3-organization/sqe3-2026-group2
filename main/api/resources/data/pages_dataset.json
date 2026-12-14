@@ -1,0 +1,141 @@
+{
+  "metadata": {
+    "module": "Pages",
+    "notionVersion": "2025-09-03",
+    "generatedWith": "GenAI (Claude, Anthropic), reviewed by the module owner",
+    "author": "Kevin Uruchi Coarite",
+    "createdAt": "2026-12-13",
+    "spec": "main/api/resources/data/pages_dataset.spec.md",
+    "description": "Data-driven test data of the Pages module (invalid IDs, malformed JSON bodies, empty IDs and literal text payloads). Each entry keeps the test cases that use it and the expected answer of the Notion API."
+  },
+  "invalidPageIds": [
+    {
+      "value": "123",
+      "category": "invalid_format",
+      "description": "Short numeric string, not a UUID",
+      "expectedStatus": 400,
+      "expectedCode": "validation_error",
+      "usedBy": ["TC_PAGES_021", "TC_PAGES_GET_012", "TC_PAGES_PATCH_019"]
+    },
+    {
+      "value": "not-a-uuid",
+      "category": "invalid_format",
+      "description": "Text with hyphens that is not a UUID",
+      "expectedStatus": 400,
+      "expectedCode": "validation_error",
+      "usedBy": ["TC_PAGES_021", "TC_PAGES_GET_012", "TC_PAGES_PATCH_019"]
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "category": "boundary_value",
+      "description": "31 hex characters, one below the 32 of a UUID without hyphens",
+      "expectedStatus": 400,
+      "expectedCode": "validation_error",
+      "usedBy": ["TC_PAGES_021", "TC_PAGES_GET_012", "TC_PAGES_PATCH_019"]
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "category": "boundary_value",
+      "description": "33 hex characters, one above the 32 of a UUID without hyphens",
+      "expectedStatus": 400,
+      "expectedCode": "validation_error",
+      "usedBy": ["TC_PAGES_021", "TC_PAGES_GET_012", "TC_PAGES_PATCH_019"]
+    }
+  ],
+  "malformedJsonBodies": [
+    {
+      "value": "{",
+      "category": "malformed_json",
+      "description": "Unclosed object",
+      "expectedStatus": 400,
+      "expectedCode": "invalid_json",
+      "usedBy": ["TC_PAGES_017"]
+    },
+    {
+      "value": "",
+      "category": "malformed_json",
+      "description": "Empty body",
+      "expectedStatus": 400,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_017"]
+    },
+    {
+      "value": "{\"parent\":{},}",
+      "category": "malformed_json",
+      "description": "Trailing comma after the last member",
+      "expectedStatus": 400,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_017"]
+    },
+    {
+      "value": "not json",
+      "category": "malformed_json",
+      "description": "Plain text instead of JSON",
+      "expectedStatus": 400,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_017"]
+    }
+  ],
+  "emptyIds": [
+    {
+      "value": "",
+      "target": "parent.page_id",
+      "category": "boundary_value",
+      "description": "Empty string as parent page_id in the body",
+      "expectedStatus": [400],
+      "expectedCode": "validation_error",
+      "usedBy": ["TC_PAGES_044"]
+    },
+    {
+      "value": "",
+      "target": "path page_id",
+      "category": "boundary_value",
+      "description": "Empty page_id in the path, handled without a 5xx error",
+      "expectedStatus": [400, 404],
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_GET_020"]
+    }
+  ],
+  "literalTextPayloads": [
+    {
+      "value": "<script>alert(1)</script>",
+      "category": "xss",
+      "description": "Script tag stored as plain text",
+      "expectedStatus": 200,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_048"]
+    },
+    {
+      "value": "' OR 1=1; --",
+      "category": "sql_injection",
+      "description": "SQL injection stored as plain text",
+      "expectedStatus": 200,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_048"]
+    },
+    {
+      "value": "{{7*7}}",
+      "category": "template_injection",
+      "description": "Template expression that must not be evaluated (never 49)",
+      "expectedStatus": 200,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_048"]
+    },
+    {
+      "value": "{\"$ne\":null}",
+      "category": "nosql_injection",
+      "description": "NoSQL operator stored as plain text",
+      "expectedStatus": 200,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_048"]
+    },
+    {
+      "value": "javascript:alert(1)",
+      "category": "xss",
+      "description": "javascript: URL stored as plain text",
+      "expectedStatus": 200,
+      "expectedCode": null,
+      "usedBy": ["TC_PAGES_048"]
+    }
+  ]
+}

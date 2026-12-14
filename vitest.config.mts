@@ -73,7 +73,22 @@ export default defineConfig({
         'core/utils/envConfig.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
         'core/utils/logger.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
         'core/utils/dataFactory.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
-        'core/utils/schemaValidator.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+        'core/utils/schemaValidator.ts': {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
+        // Lab 07 (Activity 4). Gate for the components that got unit tests after the Lab 05 feedback
+        'core/api/SchemaValidator.ts': {
+          lines: 100,
+          functions: 100,
+          branches: 100,
+          statements: 100,
+        },
+        'core/utils/assertions.ts': { lines: 100, functions: 100, branches: 100, statements: 100 },
+        // The CLI entry point (`npm run report:logs`) only runs as a script, so it stays out of the unit gate
+        'core/utils/logReporter.ts': { lines: 95, functions: 90, branches: 95, statements: 95 },
       },
     },
 
