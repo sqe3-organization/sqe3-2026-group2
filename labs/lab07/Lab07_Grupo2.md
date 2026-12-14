@@ -436,12 +436,13 @@ _429 screenshot pending: none of the current evidence images contains a 429 resp
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| | | | |
+| `POST /v1/databases` (Setup) and main endpoints (`/comments`, `/file_uploads`, `/data_sources`) | **Fixed (3 VU):** First 429 at ~26 s. <br>**Ramp-up (3 VU):** ~52–56 s. <br>**Spike (5 VU):** Last ~12 s (at 1 VU). <br>**Peak (3 VU):** ~56 s. | Not exported by Postman Performance reports. | Reported as an error by Postman (no automatic retry in the collection). In the automation framework, `withRetry` catches the 429, reads the `Retry-After` header, and retries up to 6 times. |
 
-_TODO_
-
-![429 evidence - valentina](caps/valentina/429_01.png)
-
+**Observations on HTTP 429:**
+- **Notion's Rate Limit:** The 429 errors were entirely due to the Notion per-connection limit (about 3 req/s average), not because of endpoint latency or server failure. 
+- **Hidden Traffic:** Even though Postman reported throughput of 7.48 req/s (Fixed) and 5.53 req/s (Ramp-up), every main request also triggered Setup and Teardown calls. These unmeasured background requests consumed the shared Notion token quota much faster than the report suggested.
+- **Burst Tolerance:** In the Spike profile, the error rate was the lowest (20.00%) because the 5 VU burst was so short that it finished before Notion's time-window rate limiter could fully exhaust the quota. The limiter works over a time window, not instantaneous load.
+- **Other Errors:** The `400` errors from `POST /v1/file_uploads/{id}/send` were caused by missing file data in the form-data (test-data issue), and the `404` errors at the end of the runs were due to shared environment variables, where one VU's Teardown trashed a page that another VU was still trying to use.
 
 #### Gabriel Marcos Guaman Ortuño - Users & OAuth
 
