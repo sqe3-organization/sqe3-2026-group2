@@ -64,13 +64,13 @@ December 13, 2026
 
 #### 1.1.1 Approach and Configuration
 
-_TODO, describe the Postman Performance (Collection Runner) setup, environment, collection used and load profiles (fixed, ramp-up, spike, peak)._
+The `Notion API - Databases & Search (Performance)` collection was run with the `Notion - Databases & Search (Performance)` environment in Postman Performance. The environment supplies the API base URL, Notion version, integration token and parent page used to create test databases. The collection runs Search, database creation, retrieval, update, data-source query and database archival; created database IDs are held in iteration-local variables so virtual users do not share test data. Four profiles were captured: Fixed (3 VU, 1 min), Ramp-up (1 to 3 VU over 30 s, 2 min total), Spike (5 VU, 1 min) and Peak (3 VU, 2 min). The reports provide request count, average, P90, P95, error/failure rate and throughput. The screenshots do not expose a global maximum, so that field is reported as unavailable in this module's table.
 
 | Parameter | Value |
 |---|---|
 | Tool | Postman Performance Testing (Collection Runner) |
 | Application under test | Notion REST API `2025-09-03` |
-| Environment | |
+| Environment | `Notion - Databases & Search (Performance)` |
 | Load profiles | Fixed, Ramp-up, Spike, Peak |
 | Metrics collected | Avg, P90, P95, Max response time, error rate, throughput |
 
@@ -595,9 +595,9 @@ The response time does not grow with the amount of data: the request with 3 item
 
 | Request | Avg Response Time (ms) | Response Size (KB) | Items Returned | Notes |
 |---|---|---|---|---|
-| `POST /v1/search` (`{"page_size": 10}`) | 407 | 0.99 | 1 item (`list`) | Single-request baseline probe (`1,017 B`, HTTP 200); pending full Postman load run. Largest measured read payload across Group 2 even with 1 accessible object. |
+| `POST /v1/search` (`{"page_size": 10}`) | 407 (single-request baseline) | 0.99 | 1 item (`list`) | The 1,017 B HTTP 200 probe is separate from the four completed module-level Postman runs; their summaries do not export per-endpoint latency. Largest measured read payload in Group 2 despite returning one accessible object. |
 
-> Section `1.1.2` for Databases & Search does not yet contain Postman load-test runs, so only the verified read-only baseline probe is recorded above (no load metrics fabricated). `GET /v1/databases/{database_id}` was not probed because no accessible database ID was present in `.env` or returned by `POST /v1/search`.
+> The four Postman load runs are documented in `1.1.2` with collection-level metrics. Postman’s summary does not provide a reliable per-endpoint latency breakdown for this collection, so the `407 ms` and `1,017 B` above remain a separate single-request baseline probe and are not presented as a load-test average. No accessible database ID was available for an independent payload-size probe of `GET /v1/databases/{database_id}`.
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -637,7 +637,7 @@ Although `GET /v1/users/me` returns a single `0.38 KB` (`389 B`) bot-user JSON o
 | 5 | Blocks | `GET /v1/blocks/{id}` | 455 (1 block) | 0.55 (read-only probe: `566 B`) |
 | 6 | Users & OAuth | `GET /v1/users/me` | 398 (range 390–437) | 0.38 (read-only probe: `389 B`) |
 
-> Ranking covers endpoints with completed multi-profile Postman load runs in `1.1.2`. Sebastián's `POST /v1/search` (`407 ms`, `0.99 KB` on a single-request baseline probe) is tracked separately pending full Postman load execution.
+> The first six ranks use per-endpoint averages from completed multi-profile runs. Sebastián's `POST /v1/search` has completed module-level Postman runs in `1.1.2`, but the report does not export per-endpoint averages; its `407 ms` single-request probe is therefore kept separate and is not mixed into that ranking.
 
 **Cross-Team Latency vs. Data Volume Findings:** Comparing Group 2's Notion measurements with the other team's Monday.com Jest performance benchmarks (`itemById` P95 **223 ms** at 30 req / **215 ms** at 60 req < `itemDetails` P95 **311 ms** / **330 ms** < `boardItemsPage` returning 20 items at P95 **1,026 ms** / **890 ms**; plus `boards` P95 **1,368 ms**, `schemaTypes` P95 **775 ms**, and `me` cold-start P95 **3,111 ms** / max **4,608 ms**) demonstrates two complementary latency drivers:
 
@@ -697,14 +697,13 @@ Comparing local and cloud load-test results confirms that **local benchmarks** a
 
 | Tool / Feature | What It Offers | Applicable to Performance Testing | Limitations |
 |---|---|---|---|
-| Vitest (`vitest bench`) | | | |
-| Axios (request timing) | | | |
-| Framework `RequestManager` / `logReporter` | | | |
-| | | | |
+| Vitest (`vitest bench`) | Provides repeatable microbenchmarks for synchronous or in-process functions. | Useful for benchmarking parsers, transformations and utilities; scenario tests can also collect API timing samples. | `bench` is not a virtual-user load generator and does not model network concurrency by itself. |
+| Axios (request timing) | Sends HTTP requests and exposes response data, status and headers; the framework measures request duration in its response interceptor. | Can collect per-request API latency and response metadata. | Axios does not generate a load profile or calculate a full performance report on its own. |
+| Framework `RequestManager` / `logReporter` | `RequestManager` provides `durationMs`, optional response bytes, `429` counts and configurable `Retry-After` retry metadata. `logReporter` summarizes P90/P95, error rate, throughput and average response size. | Supports sequential API performance checks and analysis of existing test logs without adding a dependency. | Sequential checks do not simulate many concurrent virtual users; use Postman for load generation. |
 
 #### 3.1.2 Conclusion on Feasibility
 
-_TODO_
+The current framework can support API latency and response-size checks using Vitest scenarios and the existing Axios `RequestManager`. Its timing interceptor records each response duration; opt-in metrics can record decoded response bytes and handle rate limits using `Retry-After`; `logReporter` can summarize P90/P95, errors, throughput and average response size. This is feasible for repeatable, low-concurrency performance regression checks. Vitest benchmarks do not replace a load generator, so multi-VU Fixed, Ramp-up, Spike and Peak tests remain in Postman.
 
 ---
 
@@ -712,12 +711,13 @@ _TODO_
 
 #### 3.2.1 Proposed Solution
 
-_TODO_
+Add an opt-in `performance` scenario per module that calls the existing endpoint hooks through `RequestManager`, collects a configurable number of sequential successful samples, and reports average, P90, P95, maximum latency, response size, error count and `429` count. Keep `429` responses out of the successful-latency sample, honor the server's `Retry-After` value within a configured wait cap, and write a JSON summary under `reports/`. Use environment variables for sample count and optional latency thresholds so ordinary functional tests remain unchanged. Continue to use Postman for concurrent virtual-user profiles.
 
 #### 3.2.2 Implementation Idea / Proof of Concept
 
 ```bash
-# Proposed scripts (package.json)
+# Proposed script when the Databases & Search performance scenario is added:
+npm run test:databases:performance
 ```
 
 #### 3.2.3 Contributions by Module
@@ -738,7 +738,10 @@ _TODO_
 
 #### Sebastián Pereyra - Databases & Search
 
-_TODO_
+- **Implemented in the framework:** `RequestManager` records request duration, optionally measures decoded response bytes, counts HTTP 429 responses and can honor `Retry-After` with bounded retries. `logReporter` summarizes P90/P95 latency, error rate, 429 count, throughput and average response KB.
+- **Databases & Search application:** apply those shared capabilities to an opt-in Vitest performance scenario for Search, database retrieval/update and data-source query. Use isolated test data and cleanup through the existing database hooks; exclude failed and rate-limited responses from successful latency percentiles.
+- **Run command:** the existing `npm run test:databases` covers functional scenarios. A dedicated performance script can target the new performance scenario when implemented; until then, Postman remains the source of concurrent load profiles.
+- **Scope note:** the shared request/reporting instrumentation is implemented, but a Databases & Search-specific performance scenario is not currently present in the repository.
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -830,9 +833,9 @@ _TODO_
 
 | Improvement | Files Changed | Reason | Evidence / PR |
 |---|---|---|---|
-| | | | |
-
-_TODO_
+| **Opt-in HTTP performance and rate-limit metrics** | `core/api/RequestManager.ts`<br>`core/api/__tests__/RequestManager.perf.test.ts` | Capture response duration/bytes and 429 retry metadata without changing the default behavior of existing requests. | Unit coverage for opt-in metrics and bounded `Retry-After` handling; PR #38. |
+| **Performance summary in log reports** | `core/utils/logReporter.ts`<br>`core/utils/__tests__/logReporter.perf.test.ts` | Turn request logs into latency percentiles, error/429 counts, throughput and average response size for review. | Performance report fields and tests; PR #38. |
+| **Databases & Search coverage and test isolation** | `main/api/endpoints/databasesAPI.ts`<br>`tests/hooks/databases/databasesHooks.ts`<br>`tests/scenarios/databases/`<br>`tests/scenarios/search/search.test.ts`<br>`core/utils/__tests__/databasesHooks.tracker.test.ts` | Add direct data-source querying, isolate per-test update state, improve negative/contract coverage and verify tracker cleanup. | Databases/Search suite updates and tracker-isolation coverage; PR #38. |
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -911,6 +914,6 @@ _TODO_
 | **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. Completed Activity #2 (`2.1`, `2.2`, `2.3`): cross-team load-test comparison (Notion API vs. Local App, DummyJSON, and Monday.com GraphQL), read-only HTTP payload-size probes (`KB` and item counts) and latency-vs.-data analysis, and Local vs. Cloud architectural comparison. | Activity 1.1 (`1.1.2` Users & OAuth scope), Activity 2 (`2.1`, `2.2`, `2.3`) | Activities 1.1 and 2 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
-| **Sebastián Pereyra** | | | |
+| **Sebastián Pereyra** | Added direct data-source query support, improved database/search test isolation and coverage, and implemented opt-in request timing/response-size/429 retry metrics plus performance summaries in `logReporter`. Ran and documented four Postman profiles for Databases & Search. | Activities 1.1, 2.2, 3.2.3, 4.2 (Databases & Search and shared framework metrics) | PR #38; Postman run screenshots in `labs/lab07/caps/sebastian/`. No 429 occurred in those four runs, so no `Retry-After` observation is claimed. |
 | **Kevin Uruchi** | | | |
 
