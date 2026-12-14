@@ -129,10 +129,10 @@ Peak
 
 | Load Profile | Virtual Users | Duration | Ramp-up | Requests Sent | Avg (ms) | P90 (ms) | P95 (ms) | Max (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Fixed (low) | | | | | | | | | | |
-| Ramp-up (medium) | | | | | | | | | | |
-| Spike (high) | | | | | | | | | | |
-| Peak | | | | | | | | | | |
+| Fixed (low) | 3 | 1 min | - | 110 | 450 | 674 | 767 | Not shown | 0 % | 1.79 |
+| Ramp-up (medium) | 3 | 2 min | 30 s | 175 | 450 | 535 | 753 | Not shown | 0 % | 1.45 |
+| Spike (high) | 5 | 1 min | - | 54 | 461 | 659 | 852 | Not shown | 0 % | 0.89 |
+| Peak | 3 | 2 min | - | 100 | 437 | 527 | 591 | Not shown | 0 % | 0.83 |
 
 Endpoints included in the collection
 
@@ -140,7 +140,10 @@ Endpoints included in the collection
 
 Observations
 
-- _TODO_
+- All four Postman runs reported 0% errors and 0% failures; none produced an HTTP 429 response.
+- Average response time ranged from 437 to 461 ms. Ramp-up had the highest P95 (753 ms), while Peak had the lowest (591 ms).
+- Throughput ranged from 0.83 to 1.79 requests/s; Fixed was highest and Peak lowest.
+- These runs do not provide a `Retry-After` value. A separate request must receive HTTP 429 before the header can be recorded.
 
 ![Load test - karen](caps/karen/load_test_01.png)
 
@@ -154,15 +157,35 @@ Observations
 | Spike (high) | | | | | | | | | | |
 | Peak | | | | | | | | | | |
 
-Endpoints included in the collection
+Endpoints included in the collection (`Notion API - Databases & Search (Performance)`)
 
-- `METHOD /v1/...`
+- `POST /v1/search` (`01 - POST Search`, `TC_SEARCH_003` — filter by `data_source`)
+- `POST /v1/databases` (`02 - POST Create Database`, `TC_DB_POST_001` — create container under `parent_page_id`)
+- `GET /v1/databases/{database_id}` (`03 - GET Retrieve Database`, `TC_DB_GET_001` — retrieve container metadata)
+- `PATCH /v1/databases/{database_id}` (`04 - PATCH Update Database`, `TC_DB_PATCH_001` — update title/icon; `06 - PATCH Archive Database` — teardown `in_trash: true`)
+- `POST /v1/data_sources/{data_source_id}/query` (`05 - POST Query Data Source`, `TC_DB_QUERY_001` — query rows with `page_size: 10`)
 
 Observations
 
 - _TODO_
 
-![Load test - sebastian](caps/sebastian/load_test_01.png)
+Load test results (screenshots)
+
+Fixed profile — Postman run #15
+
+![Postman Fixed profile results for Databases & Search](caps/sebastian/load_test_01.png)
+
+Ramp-up profile — Postman run #16
+
+![Postman Ramp-up profile results for Databases & Search](caps/sebastian/load_test_02.png)
+
+Spike profile — Postman run #17
+
+![Postman Spike profile results for Databases & Search](caps/sebastian/load_test_03.png)
+
+Peak profile — Postman run #18
+
+![Postman Peak profile results for Databases & Search](caps/sebastian/load_test_04.png)
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -316,11 +339,11 @@ _TODO_
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| | | | |
+| No 429 observed in runs #15–#18 | Fixed, Ramp-up, Spike, and Peak; 0% errors in each run | Not observed / unavailable | No retry occurred; the collection logs this header to the Postman Console when a response is HTTP 429. |
 
-_TODO_
+The four captured performance runs completed with 0% errors, so they do not show a `Retry-After` header. The collection logs the header when a 429 occurs. To capture evidence, run only `01 - POST Search (TC_SEARCH_003)` in Functional mode repeatedly, then inspect the response headers and Postman Console if a 429 is returned. Record the actual value or state that the header is absent; do not infer a value.
 
-![429 evidence - sebastian](caps/sebastian/429_01.png)
+_429 screenshot pending: none of the current evidence images contains a 429 response._
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -676,3 +699,4 @@ _TODO_
 | **Karen Ivonne Cruz Alvarez** | | | |
 | **Sebastián Pereyra** | | | |
 | **Kevin Uruchi** | | | |
+
