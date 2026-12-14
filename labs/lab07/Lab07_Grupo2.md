@@ -993,26 +993,102 @@ npm run test:databases:performance
 
 | Item | Detail |
 |---|---|
-| Date | |
-| Participants | |
-| Format | |
+| Date | [13/12/2026] |
+| Participants | Karen Ivonne Cruz Alvarez, Gabriel Marcos Guaman Ortuño, Valentina Molina Bustillos, Sebastián Pereyra, Kevin Uruchi |
+| Format | Virtual evening call, open round where each member answered "What went well", "What could be improved" and proposed action items |
 
 #### 5.1.1 What Went Well
 
-- _TODO_
+**Karen Ivonne Cruz Alvarez**
+- Covered all 5 `Blocks` endpoints with 67 test cases, including 4 E2E flows.
+- Flagging ambiguous documentation behaviors early avoided wrong assumptions.
+- The team answered questions quickly whenever I got stuck.
+- The shared test-case format made my module easy to review.
+- We laughed a lot, which kept the stress low.
+
+**Gabriel Marcos Guaman Ortuño**
+- My `GabrielGuamanTests.md` worked well as a template for everyone.
+- Exploring `Users` and `OAuth` first helped the team understand the API.
+- Communication was open and nobody was afraid to ask for help.
+- We delivered every deadline despite the pressure.
+- The team atmosphere was friendly and relaxed.
+
+**Valentina Molina Bustillos**
+- The `Data sources` spec was finished on time and with clear acceptance criteria.
+- Having Gabriel's template saved us a lot of formatting doubts.
+- Everyone gave useful feedback on each other's work.
+- Humor kept long working sessions enjoyable.
+- We trusted each other to deliver our own modules.
+
+**Sebastián Pereyra**
+- `Databases` and `Search` were well covered and documented.
+- Dividing the work by module avoided overlaps and conflicts.
+- The group chat kept us in sync all the time.
+- We handled the workload calmly, even close to deadlines.
+- Good teamwork: everyone took their part seriously.
+
+**Kevin Uruchi**
+- The `Pages` spec was completed with consistent structure and naming.
+- Modules were well distributed and every member owned theirs.
+- Quick decisions in calls kept us moving.
+- There was no tension in the team, only good vibes.
+- We always met the delivery dates.
+
+![Retrospective board](caps/retrospective/retrospective_1.png)
+---
 
 #### 5.1.2 What Could Be Improved
 
-- _TODO_
+**Karen Ivonne Cruz Alvarez**
+- Organize the lab template earlier instead of at the last minute.
+- Resolve documentation ambiguities sooner, not after the first run.
+- Avoid last-day crunches on the E2E flows.
+- Schedule meetings at better hours than late at night.
+- Review each other's cases before the final delivery.
+
+**Gabriel Marcos Guaman Ortuño**
+- Share the template on day one so everyone follows one format from the start.
+- Set internal deadlines before the official one.
+- Agree on naming conventions earlier.
+- Time sometimes beat us; plan the work with more buffer.
+- Fewer late-night meetings, which reduce focus.
+
+**Valentina Molina Bustillos**
+- Start the lab earlier to avoid rushing the final hours.
+- Define the document structure before writing, not after.
+- Do a peer review round before submitting.
+- Keep a shared checklist of pending items.
+- Pick meeting times when everyone is rested.
+
+**Sebastián Pereyra**
+- Prepare the report template ahead of time.
+- Divide the activities with clear internal due dates.
+- Keep a single place to track progress and open questions.
+- Avoid leaving final integration to the last day.
+- Move meetings earlier in the day.
+
+**Kevin Uruchi**
+- Align on test-case conventions before starting.
+- Budget more time for review and consistency checks.
+- Write down decisions made in calls so nothing is forgotten.
+- Reduce the night-time meetings, since they made us tired.
+- Start the shared document earlier to merge everything calmly.
+
+![Retrospective board](caps/retrospective/retrospective_2.png)
+---
 
 #### 5.1.3 Action Items
 
 | Action | Owner | Notes |
 |---|---|---|
-| | | |
+| Prepare and share the lab template on the day the lab is released | Gabriel Marcos Guaman Ortuño | Reuse the structure of `GabrielGuamanTests.md` as the base |
+| Set internal deadlines 1 day before the official delivery | Kevin Uruchi | Leaves time for integration and final review |
+| Run a peer review round of all test-case files before submitting | Valentina Molina Bustillos | Each member reviews one other module |
+| Clarify ambiguous API behaviors early and log them in a shared list | Karen Ivonne Cruz Alvarez | Avoids fixing assumptions only after the first Postman run |
+| Keep a shared progress checklist for pending items per member | Sebastián Pereyra | Visible to everyone; updated after each call |
+| Schedule team meetings earlier in the day when possible | All | Keep night calls only for urgent matters |
 
-![Retrospective board](caps/retrospective.png)
-
+![Retrospective board](caps/retrospective/retrospective_3.png)
 ---
 
 ### 5.2 Feedback for Teammates
@@ -1020,9 +1096,9 @@ npm run test:databases:performance
 | From | To | Feedback |
 |---|---|---|
 | Gabriel Marcos Guaman Ortuño | Kevin Uruchi Coarite | **What went well**<br>Kevin designed the three-layer architecture (`core/`, `main/`, `tests/`) that the whole team used, and the Pages module was one of the most complete suites of the framework, with happy path, negative, boundary and E2E cases, soft checks and JSON schemas for every endpoint. He kept the Postman collection `Notion API - Pages` aligned with the Vitest code, so both tools describe the same tests. In Lab 07 he covered every part of his module, from the four load profiles and the `429` evidence to the performance spec `TC_PAGES_PERF_001` to `007`, and he also documented the `429` analysis and the comparison with the other team for the whole group.<br><br>**What didn't go well**<br>Some feedback items of the Pages module were carried over between labs. The dataset and GenAI procedure were missing in Lab 04, the coverage matrix stayed in an external sheet in Lab 06, and the `429` retry was proposed in Lab 06 but applied only in Lab 07. In Lab 04 the suite was also delivered outside `main` and 15 tests failed because of stale expectations. The Postman collection had more cases than the code at some point and had to be reduced.<br><br>**Needs rework**<br>The `429` retry now lives in `PagesAPI`. It would be better to move it to `RequestManager` as the default for every module and remove the fixed `350 ms` waits of the Pages hooks. The Pages suite is large, so its long helper file (`pagesHooks.ts`) could be split into smaller files by endpoint.<br><br>**What should we do differently**<br>Close each feedback item in the same lab where it is received, merge the Pages changes into `main` earlier in the week, and run the move cases that depend on Notion rules (descendant and trashed pages) against the real workspace before each delivery. |
-| | Karen Ivonne Cruz Alvarez | |
-| | Sebastián Pereyra | |
-| | Valentina Molina Bustillos | |
+| Valentina Molina | Karen Ivonne Cruz Alvarez | **What went well**<br>Karen built the `Blocks` suite with great rigor: all 72 Lab 01 cases implemented as 81 requests, each checked in several layers (status, `Content-Type`, SLA, error contract and data integrity with a follow-up `GET`). Her shared helper prelude, with sandbox creation and automatic cleanup, made every case independent. She also set up ESLint v9, Prettier and the full GitHub Actions pipeline (quality, smoke, regression, nightly run, artifacts and an issue on failure), which the whole team relied on. In Lab 06 she added the Blocks coverage script, strict schemas, soft assertions, the `DataFactory` unit tests (100% coverage) and 144 unit tests in total.<br><br>**What didn't go well**<br>Several deliverables stayed pending for live execution: in Lab 05 the live-run figures and the three consecutive pipeline runs, and in Lab 06 the new Blocks tests, the parallel runs and the module results table. Screenshots were also still to be captured near the deadline. In Lab 03, 7 of the 81 Blocks tests failed, partly because of Notion API contract discrepancies.<br><br>**Needs rework**<br>The fixed `350 ms` throttling in `blocksHooks.ts` should be replaced by a shared `429` retry in `RequestManager`. The Blocks catalog and coverage script should be re-run against the live workspace to confirm the numbers.<br><br>**What should we do differently**<br>Request and configure the real Notion secrets at the start of each lab, so the live runs and screenshots are done in parallel with the code and not left for the last day. |
+| Karen Cruz | Sebastián Pereyra | **What went well**<br>Sebastián delivered a very consistent `Databases` and `Search` module: Postman collection with `13/13` passing, then Vitest suites, the `DatabasesAPI` and `SearchAPI` classes, hooks with automatic cleanup and the `DataFactory` utility. He documented real Notion defects (DEF-DB-01 to 03) and wrote the library review and the group reflection in Lab 03. In Lab 05 he automated all 15 invalid-ID cases from a CSV and added unit tests for the logger. In Lab 06 his coverage analyzer, strict schemas, fail-fast evidence (`9.02s` to `1.71s`) and parallel runs (`61.39s` to `33.35s`, `58/58` passed) were some of the clearest results of the group.<br><br>**What didn't go well**<br>In Lab 04 his contribution was smaller than the rest of the team (9 Databases and 6 Search tests), and in Lab 05 the live Notion runs stayed pending because the `.env` credentials were missing. `TC_DB_E2E_003` is skipped when `NOTION_TOKEN_READ_ONLY` is not available.<br><br>**Needs rework**<br>The read-only token should be configured in CI so the skipped E2E case runs in every pipeline. The `Search` tests that depend on eventual consistency could use a shared polling helper instead of per-test waits.<br><br>**What should we do differently**<br>Share the credentials with the team on day one, take a bigger part of the shared framework work early, and review the Databases tests with another member before delivery. |
+| Sebastian Pereyra | Valentina Molina Bustillos | **What went well**<br>Valentina implemented the Singleton `RequestManager` with its UML diagram, the base of the framework that every module uses. She refactored Data Sources, Comments and File Uploads into the three layers, reached `30/30` in Newman in Lab 03 and wrote the Git workflow proposal with visual guides. In Lab 06 she rewrote the three modules with Zod schemas, function-based hooks, `withRetry` for `429`, 56 scenarios across 18 files and multipart upload support. Her `SchemaValidator` and `RequestManager` unit tests reached 100% coverage, and she got the CI back to green.<br><br>**What didn't go well**<br>Her row of the Lab 05 participation table stayed empty (`TODO`) when the document was reviewed, so her work was not visible in that report. Two checks remain pending in Lab 06: `multi_part` uploads, which are blocked by the free plan, and the `assigned` status check.<br><br>**Needs rework**<br>The ESLint exclusions for `RequestManager`, `dataSourcesAPI` and `logger` should be reviewed again and reduced when possible. The multipart cases need an alternative (a mock or a paid workspace) so they are not left unverified.<br><br>**What should we do differently**<br>Fill in the participation table while working and not at the end, and tell the team early when a plan limitation blocks a case, so we can find a solution together. |
 | Kevin Uruchi Coarite | Gabriel Marcos Guaman Ortuño | **What went well**<br>Gabriel took Users & OAuth from Postman and Newman to Vitest with Zod contracts, GenAI datasets, chained E2E flows and soft assertions, and his contributions to the shared core helped every module. The Pino logger and the `LogReporter` gave the team structured logs and an HTML report of errors, latency and `429` responses, which was used in the CI artifacts and in the load analysis. In Lab 07 he isolated the read-only Users endpoints in a clean Postman collection, ran the four load profiles plus a 200 VU stress run, and added the Users performance spec (`TC_USR_PERF_001` to `003`). He also led the cross-team comparison with payload size probes and consolidated the final presentation documents (`4.1`), which gave the group one clear view of the whole course.<br><br>**What didn't go well**<br>Some live runs and screenshots of Users & OAuth reached `main` close to the deadline, so the documentation described work that was still under review for a short time. The OAuth cases depend on single-use authorization codes and manual tokens, so several conditional tests were skipped in CI when those values were missing.<br><br>**Needs rework**<br>The load tests of Users cover only the three read-only endpoints, so the OAuth endpoints still have no performance data. The OAuth credentials could be refreshed automatically in a setup step, so the conditional cases run in every pipeline instead of being skipped.<br><br>**What should we do differently**<br>Configure every OAuth secret and optional token in CI from the start, open smaller pull requests earlier in the week, and keep the long documentation sections shorter so the main results are easier to find. |
 
 ---
