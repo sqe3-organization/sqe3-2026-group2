@@ -178,7 +178,7 @@ Peak
 
 | Load Profile | Virtual Users | Duration | Ramp-up | Requests Sent | Avg (ms) | P90 (ms) | P95 (ms) | Max (ms) | Error Rate | Throughput (req/s) |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Fixed (low) | 3 | 1 min | - | 110 | 450 | 674 | 767 | Not shown | 0 % | 1.79 |
+| Fixed (low) | 3 | 1 min | - | 345 | 457 | 635 | 867 | Not shown | 0.29 % (err) / 8.41 % (429 fail) | 5.57 |
 | Ramp-up (medium) | 3 | 2 min | 30 s | 175 | 450 | 535 | 753 | Not shown | 0 % | 1.45 |
 | Spike (high) | 5 | 1 min | - | 54 | 461 | 659 | 852 | Not shown | 0 % | 0.89 |
 | Peak | 3 | 2 min | - | 100 | 437 | 527 | 591 | Not shown | 0 % | 0.83 |
@@ -193,16 +193,20 @@ Endpoints included in the collection (`Notion API - Databases & Search (Performa
 
 Observations
 
-- All four Postman runs reported 0% errors and 0% failures; none produced an HTTP 429 response.
-- Average response time ranged from 437 to 461 ms. Ramp-up had the highest P95 (753 ms), while Peak had the lowest (591 ms).
-- Throughput ranged from 0.83 to 1.79 requests/s; Fixed was highest and Peak lowest.
-- These runs do not provide a `Retry-After` value. A separate request must receive HTTP 429 before the header can be recorded.
+- Fixed run #22 (`5.57 req/s`, `345` requests, `P99: 1,200 ms`) exceeded Notion's `~3 req/s` per-integration limit and triggered HTTP `429` assertion failures in the second half of the run (`8.41%` overall test failure rate: `11/66` (`16.7%`) on `01 - POST Search` and `10/64` (`15.6%`) on `02 - POST Create Database`), plus `1/345` (`0.29%`) `ERR_NO_RESPONSE_BEFORE_RUN_END` on `02 - POST Create Database` at run end.
+- Runs #16–#18 (`Ramp-up`, `Spike`, and `Peak`, `0.83–1.45 req/s`) stayed under Notion's rate-limit ceiling and completed with `0%` errors and `0%` test failures.
+- Average response time stayed narrow across all four profiles (`437–461 ms`). `Fixed` (#22) recorded the highest P95 (`867 ms`) and `Peak` (#18) the lowest (`591 ms`).
+- Throughput ranged from `0.83` (`Peak`) to `5.57 req/s` (`Fixed`); Postman Performance's Summary/Tests tabs do not display the `Retry-After` response header.
 
 Load test results (screenshots)
 
-Fixed profile — Postman run #15
+Fixed profile — Postman run #22
 
 ![Postman Fixed profile results for Databases & Search](caps/sebastian/load_test_01.png)
+
+Fixed profile Errors tab — Postman run #22
+
+![Postman Fixed profile Errors tab for Databases & Search](caps/sebastian/load_test_01_errors.png)
 
 Ramp-up profile — Postman run #16
 
@@ -425,11 +429,14 @@ Peak (19 x 429 and 1 x 400)
 
 | Request | Load When 429 Appeared | `Retry-After` Header | How It Was Handled |
 |---|---|---|---|
-| No 429 observed in runs #15–#18 | Fixed, Ramp-up, Spike, and Peak; 0% errors in each run | Not observed / unavailable | No retry occurred; the collection logs this header to the Postman Console when a response is HTTP 429. |
+| `POST /v1/search` (`01 - POST Search`) | Fixed, 3 VU, 1 min (run #22, 5.57 req/s; `11/66` failed, `16.7%`) | Not shown in Postman Performance Tests tab | Reported as test assertion failure (`expected 200 but got 429`); no automatic retry in the Postman collection. |
+| `POST /v1/databases` (`02 - POST Create Database`) | Fixed, 3 VU, 1 min (run #22, 5.57 req/s; `10/64` failed, `15.6%`) | Not shown in Postman Performance Tests tab | Reported as test failure (`429`) and skipped dependent requests in that iteration (`skipRequest`/`setNextRequest(null)`); in the framework, `RequestManager.ts` supports opt-in `Retry-After` retries. |
 
-The four captured performance runs completed with 0% errors, so they do not show a `Retry-After` header. The collection logs the header when a 429 occurs. To capture evidence, run only `01 - POST Search (TC_SEARCH_003)` in Functional mode repeatedly, then inspect the response headers and Postman Console if a 429 is returned. Record the actual value or state that the header is absent; do not infer a value.
+HTTP `429` appeared in the second half of Fixed run #22 when sustained throughput (`5.57 req/s`) exceeded Notion's `~3 req/s` average rate limit, while Ramp-up, Spike, and Peak runs (#16–#18, `0.83–1.45 req/s`) remained below the threshold with `0%` errors. Postman Performance's Tests tab confirms the `429` responses via assertion failures, though the UI summary does not expose the `Retry-After` response header value.
 
-_429 screenshot pending: none of the current evidence images contains a 429 response._
+Fixed run #22 — 429 assertion failures (`11/66` Search, `10/64` Create Database)
+
+![429 evidence - sebastian](caps/sebastian/429_01.png)
 
 
 #### Valentina Molina Bustillos - Data Sources, Comments & File Uploads
@@ -914,6 +921,6 @@ _TODO_
 | **Gabriel Marcos Guaman Ortuño** | Created sanitized Postman performance collection and environment (`postman/gabrielGuaman/`) covering the 3 read-only `Users` endpoints (`Users & OAuth` scope, excluding state-mutating/OAuth-client-gated endpoints). Executed and analyzed all 4 load profiles (`Fixed`, `Ramp-up`, `Spike`, `Peak`), documenting Notion's ~3 req/s per-token rate limit convergence, burst window behavior, and per-endpoint latency stability. Completed Activity #2 (`2.1`, `2.2`, `2.3`): cross-team load-test comparison (Notion API vs. Local App, DummyJSON, and Monday.com GraphQL), read-only HTTP payload-size probes (`KB` and item counts) and latency-vs.-data analysis, and Local vs. Cloud architectural comparison. | Activity 1.1 (`1.1.2` Users & OAuth scope), Activity 2 (`2.1`, `2.2`, `2.3`) | Activities 1.1 and 2 complete; screenshots uploaded to `labs/lab07/caps/gabrielguaman/`. Remaining Lab 07 activities pending team coordination. |
 | **Valentina Molina Bustillos** | Execution and analysis of Postman load tests (Fixed, Ramp-up, Spike, Peak) for Data Sources, Comments & File Uploads. Documented the HTTP 429 rate limit behavior, response times, and the impact of shared environment variables causing 404s. Implemented final framework improvements: added new E2E flows for state transitions (`CMT-E2E-002`, `FU-E2E-002`, `DS-E2E-002`), replaced hard checks with `expect.soft()` for better failure visibility, and achieved 100% test coverage on `assertions.ts` and `SchemaValidator.ts`. | Activities 1.1, 1.2.3, 4.2 (Data Sources / Comments / File Uploads scope) | All local tests passing (153 unit tests, 59 scenarios). Postman collection and coverage screenshots uploaded to `labs/lab07/`. |
 | **Karen Ivonne Cruz Alvarez** | Built the Postman load collection and environment for the Blocks module (5 endpoints, Setup/Teardown isolated per iteration) and executed the four load profiles (Fixed, Ramp-up, Spike, Peak). Documented the response times, the HTTP 429 behavior and the two `400` errors. Added the Blocks performance spec `blocks.performance.test.ts` (`TC_BLK_PERF_001` to `006`). | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Blocks scope) | Load tests executed and documented. Screenshots in `caps/karen_cruz/`. |
-| **Sebastián Pereyra** | Added direct data-source query support, improved database/search test isolation and coverage, and implemented opt-in request timing/response-size/429 retry metrics plus performance summaries in `logReporter`. Ran and documented four Postman profiles for Databases & Search. | Activities 1.1, 2.2, 3.2.3, 4.2 (Databases & Search and shared framework metrics) | PR #38; Postman run screenshots in `labs/lab07/caps/sebastian/`. No 429 occurred in those four runs, so no `Retry-After` observation is claimed. |
+| **Sebastián Pereyra** | Added direct data-source query support, improved database/search test isolation and coverage, and implemented opt-in request timing/response-size/429 retry metrics plus performance summaries in `logReporter`. Ran and documented four Postman profiles for Databases & Search, including HTTP 429 evidence on Fixed run #22. | Activities 1.1, 1.2.3, 2.2, 3.2.3, 4.2 (Databases & Search and shared framework metrics) | PR #38; screenshots in `labs/lab07/caps/sebastian/` (`load_test_01..04.png`, `load_test_01_errors.png`, `429_01.png`). Fixed run #22 (`5.57 req/s`) triggered `429` (`8.41%` test failures); `Retry-After` is not exposed in Postman Performance UI. |
 | **Kevin Uruchi** | | | |
 
