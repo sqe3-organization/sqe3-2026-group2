@@ -846,8 +846,6 @@ _TODO_
 | Defects found | Consolidated live Notion API (`2025-09-03`) contract discrepancies across all modules (out-of-bounds pagination clamping, OAuth empty-token & missing-version bypasses, concurrent `409 conflict_error`, empty-body `PATCH` acceptance, trashed block `/children` `404`). | All Team Members (Group 2) |
 | Lessons learned | Key architectural takeaways, GitHub Flow/PR discipline, rate-limit engineering (`Retry-After` centralization), test-data isolation, and live demo walkthrough. | All Team Members (Group 2) |
 
-Presentation link: [SQE III Final Defense — Notion REST API Automation Testing Framework (Canva)](https://canva.link/zvmcv0gndf03d4o)
-
 #### 4.1.2 Images and Evidence
 
 **Final Presentation Deck (Group 2 — Notion REST API Automation Testing Framework):**
